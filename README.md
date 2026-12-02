@@ -1,4 +1,4 @@
-# Slither Game (Team 17)
+# Team 17: Slither.io
 
 A Slither.io-style multiplayer game. Clients send inputs; an authoritative server simulates the world and sends snapshots back.
 
