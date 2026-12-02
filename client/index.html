@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <title>Slither Game</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="screen" aria-label="Slither game screen">
+    <canvas id="scene" width="480" height="360" aria-label="Game playfield"></canvas>
+    <canvas id="display" aria-hidden="true"></canvas>
+    <form id="menu" autocomplete="off">
+      <h1>slither game</h1>
+      <label class="sr-only" for="nickname">Nickname (on this device)</label>
+      <input id="nickname" placeholder="Nickname" maxlength="16" spellcheck="false">
+      <button id="play" type="submit">Play</button>
+      <button id="skin" type="button">Change skin <span id="skin-name">GREEN</span></button>
+      <details id="connection-settings">
+        <summary>Server connection</summary>
+        <label for="server">Host and TCP port</label>
+        <input id="server" value="127.0.0.1:4000" spellcheck="false" maxlength="128">
+      </details>
+      <p id="status" role="status" aria-live="polite"></p>
+      <button id="cancel" class="quiet" type="button" hidden>Cancel</button>
+    </form>
+    <section id="pause" hidden aria-label="Game menu">
+      <h2>Game menu</h2>
+      <p>The game keeps moving</p>
+      <button id="resume">Resume</button>
+      <button id="leave" class="quiet">Leave game</button>
+    </section>
+    <div id="toolbar">
+      <button id="fullscreen" class="quiet" type="button">FULLSCREEN</button>
+      <button id="menu-button" class="quiet" type="button" hidden>MENU</button>
+    </div>
+    <p id="controls">MOVE YOUR MOUSE TO STEER <b>·</b> HOLD CLICK OR SPACE TO BOOST</p>
+  </main>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

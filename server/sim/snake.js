@@ -75,6 +75,7 @@ export class Snake {
             y: this.y
         };
 
+        // ronak note: role 1 tail freezes below segment spacing use head path history
         // Each body segment follows the previous segment.
         for (let i = 1; i < this.segments.length; i++) {
             const previous = this.segments[i - 1];

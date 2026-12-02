@@ -140,6 +140,7 @@ export class World {
         }
     }
 
+    // ronak note: role 1 add real pellet pull near snake heads client suction is just visual
     // Checks whether snakes are close enough to eat pellets.
     checkPelletConsumption() {
         for (const snake of this.snakes.values()) {
@@ -172,6 +173,7 @@ export class World {
         snake.alive = false;
         snake.boosting = false;
 
+        // ronak note: role 1 and role 3 mark death food so bigger drops work even if the client missed the death
         for (const segment of snake.segments) {
             if (segment.x >= 0 &&
                 segment.x <= this.width &&
