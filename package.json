@@ -2,12 +2,23 @@
   "name": "slither-game",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "client/electron/main.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server/network/index.js",
+    "client": "electron .",
+    "assets": "node client/tools/make-assets.js",
+    "test": "node --test server/sim/*.test.js server/network/*.test.js client/test/*.test.js",
+    "test:desktop": "node client/test/desktop.js",
+    "package": "electron-packager . Slither --platform=win32 --arch=x64 --out=dist --overwrite --ignore=\"^/(work|dist|artifacts|client/test)(/|$)\""
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.0",
+    "opentype.js": "^2.0.0",
+    "playwright": "^1.65.2"
+  }
 }
