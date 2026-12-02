@@ -1,0 +1,279 @@
+
+// networking & session layer: turns clients packets into the simulation's input queue, and turns world state into per-player snapshots
+// tcp: carries reliable messages (join, welcome, death, ping, leave)
+// udp: carries inputs and snapshots, where a late packet is worthless because a newer one replaces it.
+
+import net from "node:net";
+import dgram from "node:dgram";
+import { randomBytes } from "node:crypto";
+import { Simulation } from "../sim/simulation.js";
+import { encode, decode, frame, createFrameReader } from "./codec.js";
+import { RateLimiter } from "./rateLimiter.js";
+import { filterState } from "./interest.js";
+
+const MAX_INPUT_BYTES = 512;
+
+export class GameServer {
+
+    constructor(options = {}) {
+
+        this.options = {
+            host: "0.0.0.0",
+            tcpPort: 4000,
+            udpPort: 4001,
+            maxPlayers: 32,
+            snapshotRate: 20,
+            viewRadius: 600,
+            timeoutMs: 5000,
+            inputRate: 90,
+            inputBurst: 30,
+            ...options
+        };
+
+        this.simulation = options.simulation ?? new Simulation();
+        this.sessions = new Map();   // playerId -> session
+        this.tokens = new Map();     // UDP token -> session
+        this.sockets = new Set();    // all TCP sockets, joined or not
+        this.nextPlayerId = 1;
+        this.snapshotCredit = 0;
+        this.pendingDeaths = new Set();
+
+        // TODO: ROLE 5
+        this.stats = {
+            snapshotsSent: 0,
+            snapshotBytes: 0,
+            largestSnapshot: 0,
+            inputsAccepted: 0,
+            inputsRejected: 0,
+            inputsRateLimited: 0,
+            timeouts: 0
+        };
+    }
+
+    async start() {
+
+        const { host, tcpPort, udpPort, timeoutMs } = this.options;
+
+        this.udp = dgram.createSocket("udp4");
+        this.udp.on("message", (data, remote) => this.handleDatagram(data, remote));
+        await new Promise((resolve, reject) => {
+            this.udp.once("error", reject);
+            this.udp.bind(udpPort, host, () => {
+                this.udp.off("error", reject);
+                resolve();
+            });
+        });
+        this.udp.on("error", error => console.error("UDP error:", error.message));
+
+        this.tcp = net.createServer(socket => this.handleConnection(socket));
+        await new Promise((resolve, reject) => {
+            this.tcp.once("error", reject);
+            this.tcp.listen(tcpPort, host, resolve);
+        });
+
+        this.simulation.setStateUpdateHandler(state => this.handleTick(state));
+        this.simulation.start();
+
+        // silence is the only reliable sign of a vanished client
+        this.reaper = setInterval(() => this.reapIdle(), Math.min(1000, timeoutMs / 2));
+    }
+
+    get tcpPort() { return this.tcp.address().port; }
+    get udpPort() { return this.udp.address().port; }
+
+    async stop() {
+
+        clearInterval(this.reaper);
+        this.simulation.stop();
+
+        for (const session of [...this.sessions.values()]) {
+            this.removeSession(session);
+        }
+        for (const socket of this.sockets) {
+            socket.destroy();
+        }
+
+        await new Promise(resolve => this.tcp.close(resolve));
+        await new Promise(resolve => this.udp.close(resolve));
+    }
+
+    handleConnection(socket) {
+
+        let session = null;
+        const limiter = new RateLimiter(20, 40);
+        this.sockets.add(socket);
+        socket.setNoDelay(true);
+        socket.setEncoding("utf8");
+
+        // A connection that never joins is not held open forever!
+        const joinDeadline = setTimeout(() => {
+            if (!session) socket.destroy();
+        }, this.options.timeoutMs);
+
+        const read = createFrameReader(message => {
+            if (socket.destroyed || socket.writableEnded) return;
+            if (!limiter.allow()) {
+                socket.destroy();
+                return;
+            }
+
+            if (!session) {
+                if (message.type === "join") session = this.join(socket);
+                return;
+            }
+            session.lastSeen = Date.now();
+
+            if (message.type === "ping") {
+                // Echo the client's timestamp so it can compute RTT.
+                socket.write(frame({ type: "pong", time: message.time }));
+            } else if (message.type === "leave") {
+                this.removeSession(session);
+                socket.end();
+            }
+
+        }, () => socket.destroy());
+
+        socket.on("data", read);
+        socket.on("error", () => {});   // close always follows
+        socket.on("close", () => {
+            clearTimeout(joinDeadline);
+            this.sockets.delete(socket);
+            if (session) this.removeSession(session);
+        });
+    }
+
+    // Returns the new session, or null after telling the client why it was refused.
+    join(socket) {
+
+        const refuse = reason => {
+            socket.end(frame({ type: "join_error", reason }));
+            return null;
+        };
+
+        if (this.sessions.size >= this.options.maxPlayers) {
+            return refuse("server_full");
+        }
+
+        // the ids are never reused, so a stale packet cannot hit a new player!
+        const id = `player${this.nextPlayerId++}`;
+        if (!this.simulation.addPlayer(id)) {
+            return refuse("no_spawn_space");
+        }
+
+        const session = {
+            id,
+            socket,
+            // secret token for UDP packets, so a random packet cannot control another player
+            token: randomBytes(8).toString("hex"),
+            address: null,
+            lastSeen: Date.now(),
+            limiter: new RateLimiter(this.options.inputRate, this.options.inputBurst),
+            center: null
+        };
+        this.sessions.set(id, session);
+        this.tokens.set(session.token, session);
+
+        const state = this.simulation.getState();
+        socket.write(frame({
+            type: "welcome",
+            playerId: id,
+            token: session.token,
+            udpPort: this.udpPort,
+            tickRate: this.simulation.tickRate,
+            snapshotRate: this.options.snapshotRate,
+            width: state.width,
+            height: state.height
+        }));
+        return session;
+    }
+
+    // call twice (leave, then socket close).
+    removeSession(session) {
+        if (!this.sessions.delete(session.id)) return;
+        this.tokens.delete(session.token);
+        this.simulation.removePlayer(session.id);
+    }
+
+    handleDatagram(data, remote) {
+        // size check!!! this comes first so junk is never parsed.
+        if (data.length > MAX_INPUT_BYTES) return;
+        const message = decode(data);
+        if (!message || message.type !== "input") return;
+
+        const session = this.tokens.get(message.token);
+        if (!session) return;
+
+        if (!session.limiter.allow()) {
+            this.stats.inputsRateLimited++;
+            return;
+        }
+        session.lastSeen = Date.now();
+
+        // simulation validates values and drops old sequence numbers.
+        const accepted = this.simulation.queueInput(
+            session.id, message.heading, message.boost, message.seq
+        );
+        this.stats[accepted ? "inputsAccepted" : "inputsRejected"]++;
+
+        // reply address is learned from the client's own packets, which works through NAT.
+        if (accepted || !session.address) {
+            session.address = { address: remote.address, port: remote.port };
+        }
+    }
+
+    handleTick(state) {
+        // deaths are one-time events, so send them reliably and fast.
+        for (const id of state.deaths) {
+            this.pendingDeaths.add(id);
+            this.sessions.get(id)?.socket.write(frame({ type: "death", tick: state.tick }));
+        }
+
+        // fractional accumulator: gives 20 snapshots per 30 ticks exactly.
+        this.snapshotCredit += this.options.snapshotRate / this.simulation.tickRate;
+        if (this.snapshotCredit < 1 - 1e-9) return;
+        this.snapshotCredit -= 1;
+
+        const deaths = [...this.pendingDeaths];
+        this.pendingDeaths.clear();
+        const byId = new Map(state.snakes.map(snake => [snake.id, snake]));
+
+        for (const session of this.sessions.values()) {
+            if (!session.address) continue;   // no UDP packet seen yet
+            const self = byId.get(session.id);
+            if (!self) continue;
+            // While dead, this stays at the place of death.
+            session.center = { x: self.x, y: self.y };
+
+            this.sendSnapshot(session, {
+                type: "snapshot",
+                tick: state.tick,   // receiver discards older ticks
+                ack: this.simulation.lastInputSequence.get(session.id) ?? -1,
+                alive: self.alive,
+                ...filterState(state, session.id, session.center, this.options.viewRadius),
+                leaderboard: state.leaderboard.slice(0, 10),
+                deaths
+            });
+        }
+    }
+
+    sendSnapshot(session, snapshot) {
+        const data = encode(snapshot);
+        this.stats.snapshotsSent++;
+        this.stats.snapshotBytes += data.length;
+        this.stats.largestSnapshot = Math.max(this.stats.largestSnapshot, data.length);
+        this.udp.send(data, session.address.port, session.address.address, error => {
+            if (error) console.error(`Snapshot to ${session.id} failed:`, error.message);
+        });
+    }
+
+    reapIdle() {
+        const cutoff = Date.now() - this.options.timeoutMs;
+        for (const session of [...this.sessions.values()]) {
+            if (session.lastSeen < cutoff) {
+                this.stats.timeouts++;
+                this.removeSession(session);
+                session.socket.destroy();
+            }
+        }
+    }
+}
