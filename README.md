@@ -44,6 +44,10 @@ peers to an isolated server. Screenshots, measured diagnostics, and
 `desktop-demo.webm` are written to `artifacts/` (ignored by Git).
 These peers are test fixtures, not the Role 5 bot implementation.
 
+The presentation-ready recording is `artifacts/gameplay-30s.webm`: 30 seconds of
+gameplay with ten connected players. `desktop-demo.webm` is the separate automated
+test recording, which includes menus and connection checks.
+
 ## Network protocol
 
 TODO: Not finalized until the protocol spec is frozen. TCP messages are one JSON
@@ -65,10 +69,10 @@ Clients silent for 5 seconds are disconnected.
 
 ## Layout
 
-| Folder | Contents |
-|---|---|
-| `server/sim` | World simulation (see its README) |
-| `server/network` | Sockets, sessions, snapshot sending |
+| Folder            | Contents                                             |
+| ----------------- | ---------------------------------------------------- |
+| `server/sim`      | World simulation (see its README)                    |
+| `server/network`  | Sockets, sessions, snapshot sending                  |
 | `client/electron` | Native window, restricted bridge, TCP/UDP connection |
-| `client/src` | Input, timeline, sprite drawing, CRT display |
-| `client/assets` | Original PNG sprites and bitmap font |
+| `client/src`      | Input, timeline, sprite drawing, CRT display         |
+| `client/assets`   | Original PNG sprites and bitmap font                 |

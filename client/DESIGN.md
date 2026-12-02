@@ -66,19 +66,19 @@ controls move the preview lower to keep feedback readable.
 
 ## Compatibility checklist
 
-| Feature | Client behavior / dependency |
-|---|---|
-| Arena | Draws actual square bounds, including dangerous outside region |
-| Respawn | Honest automatic return message, no unsupported replay command |
-| Nickname / skin | Saved locally; other players use deterministic ID colors |
-| Score / length | Labels score and segment count separately |
-| Leaderboard | Uses supplied top ten; rank omitted outside that list |
-| Minimap | Square arena and local position only, no invented enemy radar |
-| Boost | Shows server boosting; food shedding remains Role 1 work |
-| Food effects | Visual suction only; observed death drops rendered larger |
-| Coils | Authoritative body positions; tighter movement remains Role 1 work |
-| Death | No fabricated killer or death cause |
-| Sound | No audio or soundtrack added |
+| Feature         | Client behavior / dependency                                       |
+| --------------- | ------------------------------------------------------------------ |
+| Arena           | Draws actual square bounds, including dangerous outside region     |
+| Respawn         | Honest automatic return message, no unsupported replay command     |
+| Nickname / skin | Saved locally; other players use deterministic ID colors           |
+| Score / length  | Labels score and segment count separately                          |
+| Leaderboard     | Uses supplied top ten; rank omitted outside that list              |
+| Minimap         | Square arena and local position only, no invented enemy radar      |
+| Boost           | Shows server boosting; food shedding remains Role 1 work           |
+| Food effects    | Visual suction only; observed death drops rendered larger          |
+| Coils           | Authoritative body positions; tighter movement remains Role 1 work |
+| Death           | No fabricated killer or death cause                                |
+| Sound           | No audio or soundtrack added                                       |
 
 ## Verification and remaining work
 
@@ -91,9 +91,10 @@ death, respawn, leave/reconnect, errors and long-body/dense-food rendering.
 It records the actual app and saves screenshots plus timing/traffic metrics.
 
 Known server baseline: its wall-clock tick-frequency test fails on this machine
-at roughly 23-25 Hz against its 28 Hz minimum. Simulation behavior was not changed;
-only requested handoff comments were added. The latest run excluding the separate
-wall-clock timing file passed all 93 simulation, networking and client tests.
+at roughly 22-25 Hz against its 28 Hz minimum. Simulation behavior was not changed;
+only requested handoff comments were added. The final full suite passed 95 of 96
+tests. Its only failure was the existing server tick-frequency check, which ran
+at 21.94 Hz during this audit. All ten client tests passed.
 
 Localhost verification is not a WAN impairment study. Live delayed/lost UDP,
 other-machine/firewall behavior, packaging on another machine and a separate
@@ -117,3 +118,29 @@ already an ancestor of `main`; `server/sim` matches between those branches.
 Tight-circle tail stalling reproduces directly in the authoritative `Snake`
 class, before networking or drawing. Its distance-threshold follow rule leaves
 trailing points fixed when preceding points remain within segment spacing.
+
+## Final Role 4 audit
+
+Checked against the desktop-client responsibilities in the assignment PDF.
+
+| Responsibility                              | Result                                                         |
+| ------------------------------------------- | -------------------------------------------------------------- |
+| Window, loop, following camera              | Implemented and checked in the packaged Windows app            |
+| Snakes, pellets, bounds, score, leaderboard | Implemented using authoritative snapshots                      |
+| Mouse/keyboard heading and boost            | Implemented at a separate 30 Hz input cadence                  |
+| Buffering and interpolation                 | Implemented; stale ticks, angle wrap and respawn resets tested |
+| Connect, death and respawn screens          | Implemented; automatic server respawn shown honestly           |
+| Client-design report subsection             | This document is ready for report assembly                     |
+| Ten-player presentation clip                | `artifacts/gameplay-30s.webm` at repository root               |
+
+The packaged executable passed the ten-player desktop fixture again, including
+resize, fullscreen, boost release, reconnect and WebGL recovery. The presentation
+clip uses ten real TCP/UDP sessions, with one desktop player and nine scripted
+test peers. The recorder captures only the actual game canvas, excluding test
+menus and desktop chrome.
+
+Local implementation and deliverables are ready for team integration. Formal
+submission still requires merging the work, handing the report subsection and
+clip to the team, and placing the clip in the architecture slide. Those actions
+have not been performed here. The final shared Role 3 codec and Role 5 live
+network-impairment evaluation still require team integration and verification.

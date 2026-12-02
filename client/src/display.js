@@ -9,23 +9,28 @@ export function sourceUV(u, v, crt) {
   const factor = crt ? 1 + CURVE * (x * x + y * y) : 1;
   return {
     u: (x * factor + 1) / 2,
-    v: (y * factor + 1) / 2
+    v: (y * factor + 1) / 2,
   };
 }
 export function pointerPosition(x, y, rect, crt) {
-  if (x < rect.left || y < rect.top || x > rect.right || y > rect.bottom) return null;
-  const uv = sourceUV((x - rect.left) / rect.width, (y - rect.top) / rect.height, crt);
+  if (x < rect.left || y < rect.top || x > rect.right || y > rect.bottom)
+    return null;
+  const uv = sourceUV(
+    (x - rect.left) / rect.width,
+    (y - rect.top) / rect.height,
+    crt
+  );
   if (uv.u < 0 || uv.u > 1 || uv.v < 0 || uv.v > 1) return null;
   return {
     x: uv.u * WIDTH,
-    y: uv.v * HEIGHT
+    y: uv.v * HEIGHT,
   };
 }
 
 const vertex = `attribute vec2 position; varying vec2 uv;
 void main(){uv=position*.5+.5; gl_Position=vec4(position,0.,1.);}`;
 const fragment = `precision mediump float;
-uniform sampler2D imagFe; uniform float crt;
+uniform sampler2D image; uniform float crt;
 varying vec2 uv;
 void main(){
   vec2 p=uv*2.-1.;
@@ -51,7 +56,11 @@ export class Display {
     this.canvas = canvas;
     this.source = source;
     this.onFailure = onFailure;
-    canvas.addEventListener('webglcontextlost', event => {
+    this.resizeNeeded = true;
+    new ResizeObserver(() => {
+      this.resizeNeeded = true;
+    }).observe(canvas);
+    canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       this.gl = null;
       this.onFailure(true);
@@ -63,12 +72,13 @@ export class Display {
     this.init();
   }
   init() {
-    const gl = this.gl = this.canvas.getContext('webgl', {
+    this.resizeNeeded = true;
+    const gl = (this.gl = this.canvas.getContext('webgl', {
       alpha: false,
       antialias: false,
       depth: false,
-      preserveDrawingBuffer: false
-    });
+      preserveDrawingBuffer: false,
+    }));
     if (!gl) {
       this.onFailure(true);
       return;
@@ -77,7 +87,8 @@ export class Display {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+        throw Error(gl.getShaderInfoLog(shader));
       return shader;
     };
     try {
@@ -89,11 +100,16 @@ export class Display {
       gl.linkProgram(program);
       gl.deleteShader(vs);
       gl.deleteShader(fs);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+        throw Error(gl.getProgramInfoLog(program));
       gl.useProgram(program);
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW
+      );
       const position = gl.getAttribLocation(program, 'position');
       gl.enableVertexAttribArray(position);
       gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
@@ -105,7 +121,17 @@ export class Display {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, WIDTH, HEIGHT, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        WIDTH,
+        HEIGHT,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        null
+      );
     } catch (error) {
       console.error(error);
       this.gl = null;
@@ -115,15 +141,28 @@ export class Display {
   present(crt) {
     const gl = this.gl;
     if (!gl) return;
-    const width = Math.round(this.canvas.clientWidth * Math.min(devicePixelRatio, 2));
-    const height = Math.round(this.canvas.clientHeight * Math.min(devicePixelRatio, 2));
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = width;
-      this.canvas.height = height;
+    const density = Math.min(devicePixelRatio, 2);
+    if (this.resizeNeeded || density !== this.density) {
+      const width = Math.round(this.canvas.clientWidth * density);
+      const height = Math.round(this.canvas.clientHeight * density);
+      if (this.canvas.width !== width || this.canvas.height !== height) {
+        this.canvas.width = width;
+        this.canvas.height = height;
+      }
       gl.viewport(0, 0, width, height);
+      this.density = density;
+      this.resizeNeeded = false;
     }
     gl.uniform1f(this.crtLocation, crt ? 1 : 0);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.source);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      this.source
+    );
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 }

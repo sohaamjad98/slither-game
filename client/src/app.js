@@ -1,23 +1,8 @@
-import {
-  Timeline,
-  presentedHead
-} from './timeline.js';
-import {
-  Display,
-  pointerPosition,
-  WIDTH,
-  HEIGHT
-} from './display.js';
-import {
-  Scene,
-  loadAssets,
-  SKINS,
-  COLORS
-} from './scene.js';
-import {
-  DeathFood
-} from './death-food.js';
-const $ = id => document.getElementById(id);
+import { Timeline, presentedHead } from './timeline.js';
+import { Display, pointerPosition, WIDTH, HEIGHT } from './display.js';
+import { Scene, loadAssets, SKINS, COLORS } from './scene.js';
+import { DeathFood } from './death-food.js';
+const $ = (id) => document.getElementById(id);
 const screen = $('screen'),
   menu = $('menu'),
   pause = $('pause'),
@@ -34,7 +19,7 @@ const storage = {
     try {
       localStorage.setItem(key, String(value));
     } catch { }
-  }
+  },
 };
 let skin = Number(storage.get('skin', '0'));
 if (!Number.isInteger(skin) || skin < 0 || skin >= 6) skin = 0;
@@ -54,12 +39,12 @@ let lastSnapshot = 0,
   lastSample = null;
 const input = {
   heading: 0,
-  boost: false
+  boost: false,
 },
   pointer = {
     x: 0,
     y: 0,
-    valid: false
+    valid: false,
   };
 const keys = new Set();
 let mouseBoost = false;
@@ -69,8 +54,24 @@ let frames = 0,
   lastRender = 0,
   drawTotal = 0;
 const recentFrames = [];
+const view = {
+  width: 2000,
+  height: 2000,
+  skin,
+  nickname: '',
+  score: 0,
+  dead: false,
+  time: 0,
+  trouble: false,
+};
+let screenRect = null;
+const invalidateRect = () => {
+  screenRect = null;
+};
+new ResizeObserver(invalidateRect).observe(screen);
+window.addEventListener('resize', invalidateRect);
 const source = $('scene');
-const display = new Display($('display'), source, failed => {
+const display = new Display($('display'), source, (failed) => {
   fallback = failed;
   screen.classList.toggle('fallback', failed);
 });
@@ -115,7 +116,7 @@ function stop() {
   $('play').disabled = false;
   $('cancel').hidden = true;
 }
-menu.addEventListener('submit', event => {
+menu.addEventListener('submit', (event) => {
   event.preventDefault();
   if (connecting) return;
   if (!window.game) {
@@ -156,9 +157,12 @@ $('resume').onclick = () => {
   pause.hidden = true;
   clearInput();
 };
-window.game?.subscribe(event => {
+window.game?.subscribe((event) => {
   if (event.type === 'welcome') {
     info = event;
+    view.width = event.width;
+    view.height = event.height;
+    view.nickname = $('nickname').value.trim();
     timeline = new Timeline(event.tickRate);
     lastSnapshot = performance.now();
     scene.deathFood = new DeathFood();
@@ -175,7 +179,7 @@ window.game?.subscribe(event => {
       scene.deathFood.observe(event);
       lastSnapshot = performance.now();
       if (event.tick > deathTick) dead = !event.alive;
-      const self = event.snakes.find(s => s.id === info.playerId);
+      const self = event.snakes.find((s) => s.id === info.playerId);
       if (self) score = self.score;
     }
   } else if (event.type === 'death' && timeline && event.tick > deathTick) {
@@ -192,7 +196,7 @@ window.game?.subscribe(event => {
     message(event.message, true);
   }
 });
-screen.addEventListener('pointermove', event => {
+screen.addEventListener('pointermove', (event) => {
   pointer.x = event.clientX;
   pointer.y = event.clientY;
   pointer.valid = true;
@@ -200,8 +204,13 @@ screen.addEventListener('pointermove', event => {
 screen.addEventListener('pointerleave', () => {
   pointer.valid = false;
 });
-screen.addEventListener('pointerdown', event => {
-  if (event.button === 0 && connected && pause.hidden && event.target instanceof HTMLCanvasElement) {
+screen.addEventListener('pointerdown', (event) => {
+  if (
+    event.button === 0 &&
+    connected &&
+    pause.hidden &&
+    event.target instanceof HTMLCanvasElement
+  ) {
     mouseBoost = true;
     screen.setPointerCapture(event.pointerId);
     event.preventDefault();
@@ -215,7 +224,7 @@ window.addEventListener('blur', clearInput);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearInput();
 });
-window.addEventListener('keydown', event => {
+window.addEventListener('keydown', (event) => {
   if (event.code === 'F11') {
     event.preventDefault();
     if (!event.repeat) window.game?.fullscreen();
@@ -225,20 +234,31 @@ window.addEventListener('keydown', event => {
     if (!event.repeat) togglePause();
     return;
   }
-  if (!connected || !pause.hidden || !['Space', 'ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(event.code)) return;
+  if (
+    !connected ||
+    !pause.hidden ||
+    !['Space', 'ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(event.code)
+  )
+    return;
   keys.add(event.code);
   event.preventDefault();
 });
-window.addEventListener('keyup', event => keys.delete(event.code));
+window.addEventListener('keyup', (event) => keys.delete(event.code));
 setInterval(() => {
-  input.boost = connected && !dead && pause.hidden && (mouseBoost || keys.has('Space'));
-  window.game?.input(input);
+  input.boost =
+    connected && !dead && pause.hidden && (mouseBoost || keys.has('Space'));
+  if (connected) window.game?.input(input);
 }, 1000 / 30);
 
 function render(now) {
+  if (document.hidden) {
+    lastRender = 0;
+    requestAnimationFrame(render);
+    return;
+  }
   const start = performance.now(),
     elapsed = lastRender ? now - lastRender : 0;
-  const dt = Math.min(elapsed / 1000, .05);
+  const dt = Math.min(elapsed / 1000, 0.05);
   lastRender = now;
   if (elapsed > 0) {
     frames++;
@@ -246,28 +266,39 @@ function render(now) {
     worstFrame = Math.max(worstFrame, elapsed);
     recentFrames[frames % 600] = elapsed;
   }
-  if (!connected) scene.menu(now, skin, $('connection-settings').open || Boolean(status.textContent));
+  if (!connected)
+    scene.menu(
+      now,
+      skin,
+      $('connection-settings').open || Boolean(status.textContent)
+    );
   else {
     sample = timeline.sample(now);
     if (sample) lastSample = sample;
     const visible = sample ?? lastSample;
     if (visible) {
       head = presentedHead(visible, info.playerId, head ?? {});
-      scene.draw(visible, info.playerId, head, {
-        ...info,
-        skin,
-        nickname: $('nickname').value.trim(),
-        score,
-        dead,
-        time: now,
-        trouble: now - lastSnapshot > 1000
-      });
+      view.skin = skin;
+      view.score = score;
+      view.dead = dead;
+      view.time = now;
+      view.trouble = now - lastSnapshot > 1000;
+      scene.draw(visible, info.playerId, head, view);
       if (head && !dead && pause.hidden) {
-        const keyboard = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
+        const keyboard =
+          (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) -
+          (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
         if (keyboard) input.heading += keyboard * dt * 3.5;
         else if (pointer.valid) {
-          const p = pointerPosition(pointer.x, pointer.y, screen.getBoundingClientRect(), !fallback);
-          if (p && Math.hypot(p.x - WIDTH / 2, p.y - HEIGHT / 2) > 5) input.heading = Math.atan2(p.y - HEIGHT / 2, p.x - WIDTH / 2);
+          screenRect ??= screen.getBoundingClientRect();
+          const p = pointerPosition(
+            pointer.x,
+            pointer.y,
+            screenRect,
+            !fallback
+          );
+          if (p && Math.hypot(p.x - WIDTH / 2, p.y - HEIGHT / 2) > 5)
+            input.heading = Math.atan2(p.y - HEIGHT / 2, p.x - WIDTH / 2);
         }
       }
     } else {
@@ -293,12 +324,16 @@ window.clientDiagnostics = () => ({
   frames,
   averageFrameMs: frameTotal / Math.max(1, frames),
   worstFrameMs: worstFrame,
-  p95FrameMs: [...recentFrames].sort((a, b) => a - b)[Math.floor(recentFrames.length * .95)],
+  p95FrameMs: [...recentFrames].sort((a, b) => a - b)[
+    Math.floor(recentFrames.length * 0.95)
+  ],
   averageDrawMs: drawTotal / Math.max(1, frames),
   deathPelletCount: scene.deathFood.large.size,
   snakeCount: lastSample?.state.snakes.length,
-  head: head ? {
-    x: head.x,
-    y: head.y
-  } : null
+  head: head
+    ? {
+      x: head.x,
+      y: head.y,
+    }
+    : null,
 });
