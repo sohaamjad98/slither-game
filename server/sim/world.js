@@ -20,6 +20,66 @@ export class World {
 
         this.respawnDelay = 3;
         this.respawnTimers = new Map();
+
+        this.spawnClearance = 30;
+        this.maxSpawnAttempts = 100;
+    }
+
+    // Checks whether a new snake has enough space.
+    isSpawnSafe(candidate) {
+        for (const segment of candidate.segments) {
+
+            // Check world boundaries.
+            if (segment.x < 0 ||
+                segment.x > this.width ||
+                segment.y < 0 ||
+                segment.y > this.height) {
+                return false;
+            }
+
+            // Check existing living snakes.
+            for (const snake of this.snakes.values()) {
+                if (!snake.alive) {
+                    continue;
+                }
+
+                for (const existing of snake.segments) {
+                    const distance = Math.hypot(
+                        segment.x - existing.x,
+                        segment.y - existing.y
+                    );
+
+                    if (distance <= this.spawnClearance) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // Searches for a safe spawn location.
+    findSafeSpawn(id) {
+        for (let attempt = 0;
+             attempt < this.maxSpawnAttempts;
+             attempt++) {
+
+            const x = 100 +
+                Math.random() * (this.width - 200);
+
+            const y = 100 +
+                Math.random() * (this.height - 200);
+
+            const candidate = new Snake(id, x, y);
+
+            if (this.isSpawnSafe(candidate)) {
+                return candidate;
+            }
+        }
+
+        // No safe location was found.
+        return null;
     }
 
     // Adds a player to the game world.
@@ -28,10 +88,11 @@ export class World {
             return this.snakes.get(id);
         }
 
-        const x = 100 + Math.random() * (this.width - 200);
-        const y = 100 + Math.random() * (this.height - 200);
+        const snake = this.findSafeSpawn(id);
 
-        const snake = new Snake(id, x, y);
+        if (!snake) {
+            return null;
+        }
 
         this.snakes.set(id, snake);
 
@@ -111,7 +172,6 @@ export class World {
         snake.alive = false;
         snake.boosting = false;
 
-        // Convert body segments into food pellets.
         for (const segment of snake.segments) {
             if (segment.x >= 0 &&
                 segment.x <= this.width &&
@@ -140,7 +200,7 @@ export class World {
         return deaths;
     }
 
-    // Creates a new snake for a dead player.
+    // Creates a new snake at a safe location.
     respawnSnake(id) {
         const snake = this.snakes.get(id);
 
@@ -148,10 +208,18 @@ export class World {
             return;
         }
 
-        this.snakes.delete(id);
+        const newSnake = this.findSafeSpawn(id);
+
+        // Retry later if no safe location is available.
+        if (!newSnake) {
+            this.respawnTimers.set(id, 1);
+            return null;
+        }
+
+        this.snakes.set(id, newSnake);
         this.respawnTimers.delete(id);
 
-        return this.addSnake(id);
+        return newSnake;
     }
 
     // Updates respawn timers for dead players.

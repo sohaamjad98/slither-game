@@ -121,11 +121,16 @@ export class Snake {
             this.speed = this.boostSpeed;
             this.boostTimer += deltaTime;
 
-            while (this.boostTimer >= this.boostInterval &&
+            while (this.boostTimer + 0.000000001 >=
+                   this.boostInterval &&
                    this.segments.length > this.minLength) {
 
                 this.segments.pop();
-                this.boostTimer -= this.boostInterval;
+
+                this.boostTimer = Math.max(
+                    0,
+                    this.boostTimer - this.boostInterval
+                );
             }
 
             if (this.segments.length <= this.minLength) {
@@ -135,7 +140,11 @@ export class Snake {
 
         } else {
             this.speed = this.normalSpeed;
-            this.boostTimer = 0;
+
+            // Preserve accumulated boost time when released.
+            if (this.segments.length <= this.minLength) {
+                this.boostTimer = 0;
+            }
         }
     }
 }

@@ -842,3 +842,148 @@ test("Simulation state supports JSON serialization", () => {
     assert.ok(Array.isArray(decoded.pellets));
     assert.ok(Array.isArray(decoded.deaths));
 });
+
+
+// Checks whether overlapping spawn locations are rejected.
+test("World rejects overlapping spawn locations", () => {
+    const world = new World();
+
+    const existing = new Snake("player1", 500, 500);
+    world.snakes.set(existing.id, existing);
+
+    const candidate = new Snake("player2", 500, 500);
+
+    assert.equal(world.isSpawnSafe(candidate), false);
+});
+
+// Checks whether distant spawn locations are accepted.
+test("World accepts safe spawn locations", () => {
+    const world = new World();
+
+    const existing = new Snake("player1", 500, 500);
+    world.snakes.set(existing.id, existing);
+
+    const candidate = new Snake("player2", 1000, 1000);
+
+    assert.equal(world.isSpawnSafe(candidate), true);
+});
+
+// Checks whether the entire body stays inside the world.
+test("World rejects spawn outside boundaries", () => {
+    const world = new World();
+
+    const candidate = new Snake("player1", 20, 100);
+
+    assert.equal(world.isSpawnSafe(candidate), false);
+});
+
+// Checks whether dead snakes block spawn locations.
+test("World ignores dead snakes during spawning", () => {
+    const world = new World();
+
+    const existing = new Snake("player1", 500, 500);
+    existing.alive = false;
+
+    world.snakes.set(existing.id, existing);
+
+    const candidate = new Snake("player2", 500, 500);
+
+    assert.equal(world.isSpawnSafe(candidate), true);
+});
+
+// Checks whether unsuccessful spawning stops safely.
+test("World limits spawn attempts", () => {
+    const world = new World();
+
+    world.isSpawnSafe = () => false;
+
+    const snake = world.addSnake("player1");
+
+    assert.equal(snake, null);
+    assert.equal(world.snakes.size, 0);
+});
+
+// Checks whether unsuccessful respawns are retried.
+test("World retries unsuccessful respawns", () => {
+    const world = new World();
+
+    world.addSnake("player1");
+    world.killSnake("player1");
+
+    world.isSpawnSafe = () => false;
+
+    world.updateRespawns(3);
+
+    assert.equal(
+        world.snakes.get("player1").alive,
+        false
+    );
+
+    assert.equal(
+        world.respawnTimers.get("player1"),
+        1
+    );
+
+    world.isSpawnSafe = () => true;
+
+    world.updateRespawns(1);
+
+    assert.equal(
+        world.snakes.get("player1").alive,
+        true
+    );
+});
+
+
+// Checks whether releasing boost preserves accumulated time.
+test("Snake preserves accumulated boost time", () => {
+    const snake = new Snake("player1", 100, 100);
+
+    snake.setBoost(true);
+    snake.move(0.2);
+
+    snake.setBoost(false);
+    snake.move(0.1);
+
+    assert.equal(snake.boostTimer, 0.2);
+});
+
+// Checks whether repeated boosting still consumes length.
+test("Repeated boosting consumes body length", () => {
+    const snake = new Snake("player1", 100, 100);
+
+    for (let i = 0; i < 3; i++) {
+        snake.setBoost(true);
+        snake.move(0.2);
+
+        snake.setBoost(false);
+        snake.move(0.1);
+    }
+
+    assert.equal(snake.segments.length, 9);
+});
+
+// Checks whether normal movement consumes no length.
+test("Normal movement does not consume length", () => {
+    const snake = new Snake("player1", 100, 100);
+
+    for (let i = 0; i < 300; i++) {
+        snake.move(1 / 30);
+    }
+
+    assert.equal(snake.segments.length, 10);
+    assert.equal(snake.boostTimer, 0);
+});
+
+// Checks whether boost consumes length after 15 ticks.
+test("Boost consumes length at the correct interval", () => {
+    const snake = new Snake("player1", 100, 100);
+
+    snake.setBoost(true);
+
+    for (let i = 0; i < 15; i++) {
+        snake.move(1 / 30);
+    }
+
+    assert.equal(snake.segments.length, 9);
+});
