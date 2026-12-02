@@ -11,9 +11,9 @@ renderer accesses only connect, leave, input, fullscreen, and event subscription
 through a context-isolated preload. IPC checks the sending frame. Navigation and
 new windows are blocked. No Node APIs are exposed to the page.
 
-`electron/connection.js` imports the existing provisional codec, keeping its
-event interface separate from rendering. Replace that adapter when Role 3 ships
-shared serialization. Join and lifecycle messages use TCP; inputs and snapshots
+`electron/connection.js` uses the shared binary protocol library
+(`common/protocol`), keeping its event interface separate from rendering.
+Snapshot ordering uses the protocol's per-client snapshot sequence number. Join and lifecycle messages use TCP; inputs and snapshots
 use UDP. The client immediately sends an input to establish the UDP reply path.
 Input packets run at 30 Hz independently of display refresh, with a sequence
 that persists across respawns. TCP pings run every second. Five seconds without

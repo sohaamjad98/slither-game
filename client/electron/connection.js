@@ -1,12 +1,15 @@
 import net from 'node:net';
 import dgram from 'node:dgram';
 import { performance } from 'node:perf_hooks';
+// Byte layouts, TCP framing and sequence checks come from the shared protocol
+// library (common/protocol/PROTOCOL.md), the same code the server and bots use.
 import {
   frame,
   createFrameReader,
   encode,
   decode,
-} from '../../server/network/codec.js';
+  SequenceWindow,
+} from '../../common/protocol/index.js';
 
 export class Connection {
   constructor(emit) {
@@ -51,7 +54,9 @@ export class Connection {
       boost: false,
     };
     this.seq = 0;
-    this.lastTick = -1;
+    // Snapshots carry a per-client sequence; older or duplicate ones are dropped
+    // and gaps are counted so the HUD/metrics can show snapshot loss.
+    this.snapshots = new SequenceWindow();
     this.emit({
       type: 'connecting',
     });
@@ -60,7 +65,6 @@ export class Connection {
       port,
     }));
     tcp.setNoDelay(true);
-    tcp.setEncoding('utf8');
     this.deadline = setTimeout(
       () => fail('Connection timed out. Check the server and both ports.'),
       6000
@@ -143,8 +147,7 @@ export class Connection {
               )
                 return;
               this.lastSnapshot = performance.now();
-              if (snapshot.tick <= this.lastTick) return;
-              this.lastTick = snapshot.tick;
+              if (!this.snapshots.accept(snapshot.seq)) return;
               this.emit(snapshot);
             });
           } else if (message.type === 'pong') {

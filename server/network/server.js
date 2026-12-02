@@ -2,12 +2,15 @@
 // networking & session layer: turns clients packets into the simulation's input queue, and turns world state into per-player snapshots
 // tcp: carries reliable messages (join, welcome, death, ping, leave)
 // udp: carries inputs and snapshots, where a late packet is worthless because a newer one replaces it.
+// byte layouts and framing come from the shared protocol library (common/protocol, spec in PROTOCOL.md).
 
 import net from "node:net";
 import dgram from "node:dgram";
 import { randomBytes } from "node:crypto";
 import { Simulation } from "../sim/simulation.js";
-import { encode, decode, frame, createFrameReader } from "./codec.js";
+import {
+    encode, decode, frame, createFrameReader, SequenceWindow, PROTOCOL_VERSION
+} from "../../common/protocol/index.js";
 import { RateLimiter } from "./rateLimiter.js";
 import { filterState } from "./interest.js";
 
@@ -46,6 +49,7 @@ export class GameServer {
             inputsAccepted: 0,
             inputsRejected: 0,
             inputsRateLimited: 0,
+            inputsLost: 0,      // gaps in input sequence numbers (UDP loss estimate)
             timeouts: 0
         };
     }
@@ -103,7 +107,6 @@ export class GameServer {
         const limiter = new RateLimiter(20, 40);
         this.sockets.add(socket);
         socket.setNoDelay(true);
-        socket.setEncoding("utf8");
 
         // A connection that never joins is not held open forever!
         const joinDeadline = setTimeout(() => {
@@ -118,7 +121,7 @@ export class GameServer {
             }
 
             if (!session) {
-                if (message.type === "join") session = this.join(socket);
+                if (message.type === "join") session = this.join(socket, message.version);
                 return;
             }
             session.lastSeen = Date.now();
@@ -143,12 +146,17 @@ export class GameServer {
     }
 
     // Returns the new session, or null after telling the client why it was refused.
-    join(socket) {
+    join(socket, version) {
 
         const refuse = reason => {
             socket.end(frame({ type: "join_error", reason }));
             return null;
         };
+
+        // the JOIN layout never changes between versions, so an old client can always be told why
+        if (version !== PROTOCOL_VERSION) {
+            return refuse("bad_version");
+        }
 
         if (this.sessions.size >= this.options.maxPlayers) {
             return refuse("server_full");
@@ -168,6 +176,8 @@ export class GameServer {
             address: null,
             lastSeen: Date.now(),
             limiter: new RateLimiter(this.options.inputRate, this.options.inputBurst),
+            inputSeq: new SequenceWindow(),   // drops stale/duplicate inputs, counts lost ones
+            snapshotSeq: 0,                   // consecutive per client, so the client can count loss
             center: null
         };
         this.sessions.set(id, session);
@@ -209,6 +219,14 @@ export class GameServer {
         }
         session.lastSeen = Date.now();
 
+        // out-of-order or duplicate datagram: a newer input already replaced it.
+        const missingBefore = session.inputSeq.missing;
+        if (!session.inputSeq.accept(message.seq)) {
+            this.stats.inputsRejected++;
+            return;
+        }
+        this.stats.inputsLost += session.inputSeq.missing - missingBefore;
+
         // simulation validates values and drops old sequence numbers.
         const accepted = this.simulation.queueInput(
             session.id, message.heading, message.boost, message.seq
@@ -246,7 +264,8 @@ export class GameServer {
 
             this.sendSnapshot(session, {
                 type: "snapshot",
-                tick: state.tick,   // receiver discards older ticks
+                seq: session.snapshotSeq++,   // receiver discards older snapshots
+                tick: state.tick,
                 ack: this.simulation.lastInputSequence.get(session.id) ?? -1,
                 alive: self.alive,
                 ...filterState(state, session.id, session.center, this.options.viewRadius),
@@ -257,7 +276,14 @@ export class GameServer {
     }
 
     sendSnapshot(session, snapshot) {
-        const data = encode(snapshot);
+        let data;
+        try {
+            data = encode(snapshot);
+        } catch (error) {
+            // a value the protocol cannot carry must not stop the tick loop for everyone
+            console.error(`Snapshot to ${session.id} not encodable:`, error.message);
+            return;
+        }
         this.stats.snapshotsSent++;
         this.stats.snapshotBytes += data.length;
         this.stats.largestSnapshot = Math.max(this.stats.largestSnapshot, data.length);

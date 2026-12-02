@@ -9,7 +9,9 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { GameServer } from "./server.js";
-import { encode, decode, frame, createFrameReader } from "./codec.js";
+import {
+    encode, decode, frame, createFrameReader, PROTOCOL_VERSION, MessageType
+} from "../../common/protocol/index.js";
 import { RateLimiter } from "./rateLimiter.js";
 import { filterState } from "./interest.js";
 
@@ -64,7 +66,6 @@ async function connect(t, server) {
     const udp = dgram.createSocket("udp4");
     const messages = [];
     const snapshots = [];
-    socket.setEncoding("utf8");
     socket.on(
         "data",
         createFrameReader(
@@ -124,7 +125,7 @@ test("stale, duplicate and forged inputs are dropped", async (t) => {
     await until(() => server.stats.inputsAccepted === 1);
     client.input(5);
     client.input(4);
-    client.input(9, { token: "wrong" });
+    client.input(9, { token: "ffffffffffffffff" });
     await until(() => server.stats.inputsRejected === 2);
     assert.equal(server.stats.inputsAccepted, 1);
 });
@@ -181,8 +182,43 @@ test("malformed and oversized data does not crash the server", async (t) => {
     bad.resume();
     await once(bad, "close");
     const client = await connect(t, server);
-    client.input(1, { heading: "north" });
+
+    // junk datagrams are dropped before any session lookup
+    const junk = dgram.createSocket("udp4");
+    t.after(() => junk.close());
+    junk.send(Buffer.from("garbage"), server.udpPort, "127.0.0.1");
+    junk.send(Buffer.alloc(600), server.udpPort, "127.0.0.1");
+
+    // a well-formed input with a NaN heading decodes, then the simulation rejects it
+    const nan = encode({ type: "input", token: client.welcome.token, heading: 0, boost: false, seq: 1 });
+    nan.writeFloatBE(NaN, 14);
+    junk.send(nan, server.udpPort, "127.0.0.1");
     await until(() => server.stats.inputsRejected === 1);
+    assert.equal(server.stats.inputsAccepted, 0);
+});
+
+test("a client speaking another protocol version is told why it was refused", async (t) => {
+    const server = await startServer(t);
+    const socket = net.connect(server.tcpPort, "127.0.0.1");
+    const messages = [];
+    socket.on("data", createFrameReader((m) => messages.push(m), () => {}));
+    t.after(() => socket.destroy());
+    await once(socket, "connect");
+    socket.write(Buffer.from([0, 2, PROTOCOL_VERSION + 1, MessageType.JOIN]));
+    await until(() => messages.length > 0);
+    assert.deepEqual(messages[0], { type: "join_error", reason: "bad_version" });
+    assert.equal(server.sessions.size, 0);
+});
+
+test("snapshots carry consecutive sequence numbers and input loss is counted", async (t) => {
+    const server = await startServer(t);
+    const client = await connect(t, server);
+    client.input(1);
+    client.input(4);   // 2 and 3 "lost"
+    await until(() => client.snapshots.length >= 3);
+    const seqs = client.snapshots.map((s) => s.seq);
+    assert.deepEqual(seqs, seqs.map((_, i) => seqs[0] + i));
+    assert.equal(server.stats.inputsLost, 2);
 });
 
 test("rate limiter refills over time", () => {

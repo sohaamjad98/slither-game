@@ -12,7 +12,7 @@ npm install
 npm start             # server on TCP 4000, UDP 4001
 # In another terminal:
 npm run client        # native desktop game
-npm test              # simulation, networking, and client tests
+npm test              # protocol, simulation, networking, and client tests
 npm run test:desktop  # automated ten-player desktop test and recording
 npm run package       # Windows application in dist/Slither-win32-x64
 ```
@@ -50,27 +50,24 @@ test recording, which includes menus and connection checks.
 
 ## Network protocol
 
-TODO: Not finalized until the protocol spec is frozen. TCP messages are one JSON
-object per line; each UDP datagram is one JSON object.
+The full specification is [common/protocol/PROTOCOL.md](common/protocol/PROTOCOL.md),
+implemented once in `common/protocol` and shared by server, client and bots.
+Messages are binary: TCP messages are length-prefixed, each UDP datagram is one
+message, and every message starts with a version byte and a type byte.
 
-1. Send `{"type":"join"}` over TCP.
-2. Receive `welcome` (`playerId`, `token`, `udpPort`, world size, rates) or
-   `join_error`.
-3. Send inputs over UDP to `udpPort`:
-   `{"type":"input","token":"…","heading":1.57,"boost":false,"seq":1}`.
-   `seq` must increase.
-4. Receive `snapshot` over UDP (`tick`, `ack`, `alive`, `snakes`, `pellets`,
-   `leaderboard`, `deaths`). Discard older ticks.
-5. Send `{"type":"ping","time":T}` over TCP about once a second.
-6. Send `{"type":"leave"}` to quit.
-
-A `death` message arrives over TCP when you die; respawn is automatic.
-Clients silent for 5 seconds are disconnected.
+1. Over TCP send `JOIN`; receive `WELCOME` (player ID, UDP token, UDP port,
+   rates, world size) or `JOIN_ERROR`.
+2. Over UDP send `INPUT` (token, sequence number, heading, boost) at 30 Hz.
+3. Over UDP receive `SNAPSHOT` at 20 Hz (nearby snakes and pellets,
+   leaderboard, deaths, last input applied). Older sequence numbers are dropped.
+4. Over TCP send `PING` once a second (answered by `PONG`), receive `DEATH`,
+   and send `LEAVE` to quit. Clients silent for 5 seconds are disconnected.
 
 ## Layout
 
 | Folder            | Contents                                             |
 | ----------------- | ---------------------------------------------------- |
+| `common/protocol` | Protocol spec, encoder/decoder, framing, sequencing  |
 | `server/sim`      | World simulation (see its README)                    |
 | `server/network`  | Sockets, sessions, snapshot sending                  |
 | `client/electron` | Native window, restricted bridge, TCP/UDP connection |
