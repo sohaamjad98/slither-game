@@ -230,12 +230,12 @@ game's code:
   and respawn like players. They also record RTT, snapshot rate and loss,
   and bandwidth.
 - **An impairment relay** sits between clients and server and delays,
-  jitters or drops packets in each direction. We used it because Linux
-  `tc netem` is not available on macOS or Windows.
+  jitters or drops packets in each direction. It let us run measurements
+  on macOS and Windows, where Linux `tc netem` is not available.
 - **A metrics harness** times every server tick.
 
 All measurements ran on one Mac, over loopback, with 10 bots unless stated
-otherwise.
+otherwise. We also played the game on a real network (§4.3).
 
 ### 4.1 Functionality
 
@@ -320,13 +320,30 @@ the server's maximum of 32. With 32 players:
 RTT and snapshot rate returned to normal within 2 s of the network clearing,
 with no reconnection.
 
+**Real network.** We also played on three laptops on the same Wi-Fi
+network, with Linux `tc netem` on the server adding delay, jitter and loss.
+We judged these runs by watching gameplay, the server log, and the RTT from
+PING/PONG, rather than measuring them:
+- On normal Wi-Fi, all three players stayed in sync, with no visible lag.
+- With 100 ms of added delay, the game was still playable. Turns felt
+  slightly late, but nothing broke.
+- With ±30 ms of jitter, snakes first stuttered and sometimes jumped
+  backward. The 100 ms interpolation buffer and the sequence numbers that
+  drop old snapshots fixed this.
+- With 5 % loss, the effect was barely noticeable, because each snapshot
+  carries the full state and the next one covers a lost one.
+- When we closed a client, its snake at first froze in place. The 5 s
+  timeout now removes it.
+
 **Findings and limitations.**
 - The game met every target, with no false disconnects under any condition
   we tested.
 - The server ticks at 28.7 to 30.1 Hz rather than exactly 30, because the
   timer it uses (`setInterval`) runs slightly slow.
-- All runs used loopback on one machine, so they show the effect of the
-  conditions we injected, not of a real wide-area network.
+- The measured runs used loopback on one machine, so they show the effect
+  of the conditions we injected. The Wi-Fi test covered a real local
+  network, but only by observation, and neither covered a wide-area
+  network.
 
 The raw data is in `docs/report/evaluation/`.
 
