@@ -35,7 +35,9 @@ negotiated by the server. The server remains a separate process when packaged.
 Steer with the mouse, hold left click or Space to boost. A/D or left/right
 arrows also steer. Escape opens the game menu; F11 toggles fullscreen.
 CRT is always on. Server, nickname, skin, and sensible window dimensions are
-remembered. Nickname and skin are currently local only.
+remembered. Your nickname is sent to the server and shown to other players;
+your skin is shown only to you, and others see you in a colour derived from
+your player id.
 
 Original editable PNGs are in [client/assets](client/assets). Regenerate with
 `npm run assets`. [Client design and compatibility](client/DESIGN.md) describes

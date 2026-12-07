@@ -34,8 +34,9 @@ across the arena. Camera position follows the presented head directly.
 
 There is no local movement prediction. That avoids maintaining a second copy
 of Role 1's changing movement rules. Input consequently includes the playout
-delay; high-latency responsiveness still needs team testing. The 100 ms delay is
-a starting choice, not a measured optimum for WAN jitter.
+delay. The team evaluation (report §4.3) has since tested this: the 100 ms delay
+hides jitter up to about ±25 ms, and on three laptops over Wi-Fi the game stayed
+playable with 100 ms of added delay.
 
 ## Pixels and CRT
 
@@ -90,17 +91,16 @@ resize steering, fullscreen, minimize/restore, menu, authoritative boundary
 death, respawn, leave/reconnect, errors and long-body/dense-food rendering.
 It records the actual app and saves screenshots plus timing/traffic metrics.
 
-Known server baseline: its wall-clock tick-frequency test fails on this machine
-at roughly 22-25 Hz against its 28 Hz minimum. Simulation behavior was not changed;
-only requested handoff comments were added. The final full suite passed 95 of 96
-tests. Its only failure was the existing server tick-frequency check, which ran
-at 21.94 Hz during this audit. All ten client tests passed.
+Test status: the full suite passes (113 of 113 tests on December 7, including
+all ten client tests). On December 2, the server's wall-clock tick-frequency
+check failed on this machine (21.94 Hz against its 28 Hz minimum); the later
+evaluation measured 28.7 to 30.1 Hz.
 
-Localhost verification is not a WAN impairment study. Live delayed/lost UDP,
-other-machine/firewall behavior, packaging on another machine and a separate
-human visual review remain unverified. Large JSON snapshots need Role 2/3
-attention: the ten-player dense-body fixture reaches about 52 KB per datagram,
-which is under the UDP limit but fragmentation-prone on real networks.
+Delayed, jittered and lost UDP are now covered by the Role 5 impairment tests
+and a three-laptop Wi-Fi test (report §4). Snapshots no longer use JSON: the
+binary protocol's largest measured snapshot was 6,457 bytes, with 32 players.
+Packaging on another machine, a wide-area network and a separate human visual
+review remain unverified.
 Current timing and traffic measurements are in `artifacts/verification.json`,
 including automation/video overhead on this machine. Windows packaging succeeded.
 No exact original-game parity or NES hardware emulation is claimed.
@@ -130,7 +130,7 @@ Checked against the desktop-client responsibilities in the assignment PDF.
 | Mouse/keyboard heading and boost            | Implemented at a separate 30 Hz input cadence                  |
 | Buffering and interpolation                 | Implemented; stale ticks, angle wrap and respawn resets tested |
 | Connect, death and respawn screens          | Implemented; automatic server respawn shown honestly           |
-| Client-design report subsection             | This document is ready for report assembly                     |
+| Client-design report subsection             | Summarised in the report (interpolation buffer, §3.4)          |
 | Ten-player presentation clip                | `artifacts/gameplay-30s.webm` at repository root               |
 
 The packaged executable passed the ten-player desktop fixture again, including
@@ -139,8 +139,6 @@ clip uses ten real TCP/UDP sessions, with one desktop player and nine scripted
 test peers. The recorder captures only the actual game canvas, excluding test
 menus and desktop chrome.
 
-Local implementation and deliverables are ready for team integration. Formal
-submission still requires merging the work, handing the report subsection and
-clip to the team, and placing the clip in the architecture slide. Those actions
-have not been performed here. The final shared Role 3 codec and Role 5 live
-network-impairment evaluation still require team integration and verification.
+The client is merged into `main` and uses the shared Role 3 binary codec. The
+Role 5 network-impairment evaluation is complete (report §4). The presentation
+clip is for the deck's Demo slide.
