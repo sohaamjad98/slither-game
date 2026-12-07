@@ -1,13 +1,5 @@
 # Team 17: A Slither.io-style Multiplayer Game
 
-<!--
-Assembly copy of the final report (Role 3 assembles and edits).
-Sections 1, 2, 3.1 and 3.2 are Role 3's and are complete.
-Sections marked TODO(Role N) are waiting for that person's text; paste it in
-place of the marker, then delete the marker. Export to PDF once every marker
-is gone.
--->
-
 ## 1. Motivation
 
 Real-time multiplayer games are one of the hardest everyday workloads a
@@ -1048,19 +1040,3 @@ measurements in §4, run `npm run experiments`, which takes about 7 minutes.
 The project can also be packaged as a standalone Windows application with
 `npm run package`, which writes it to `dist/Slither-win32-x64`. Only the
 client is packaged. The server still runs with `npm start`.
-
----
-
-### Assembly checklist (Role 3)
-
-- [x] Motivation
-- [x] Project Goals
-- [x] Component diagram and architecture overview
-- [x] Application-layer protocol design
-- [ ] Role 1 subsection received and edited
-- [ ] Role 2 subsection and Compile and Usage received and edited
-- [ ] Role 4 subsection received and edited
-- [ ] Role 5 Evaluations received; fill the G3 row of the goals table
-- [ ] Remove "Role N" wording and TODO markers from the final text
-- [ ] Figures and tables numbered and referenced in the text
-- [ ] Exported to PDF; page breaks checked
