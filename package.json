@@ -9,6 +9,7 @@
     "assets": "node client/tools/make-assets.js",
     "test": "node --test common/protocol/*.test.js server/sim/*.test.js server/network/*.test.js client/test/*.test.js",
     "test:desktop": "node client/test/desktop.js",
+    "bots": "node tools/bots/run.js",
     "package": "electron-packager . Slither --platform=win32 --arch=x64 --out=dist --overwrite --ignore=\"^/(work|dist|artifacts|client/test)(/|$)\""
   },
   "keywords": [],
