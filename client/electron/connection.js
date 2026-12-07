@@ -1,3 +1,11 @@
+// The client's network connection to the game server (Role 4).
+//
+// Runs in Electron's main process, which has Node's sockets; the game page is
+// sandboxed and has none. It speaks the protocol in common/protocol/PROTOCOL.md:
+//   TCP: JOIN -> WELCOME (or JOIN_ERROR), PING/PONG every second, DEATH, LEAVE
+//   UDP: INPUT (heading + boost) 30 times a second, SNAPSHOT about 20 times
+// Everything it learns is passed to the page as plain event objects through
+// `emit` (see main.js), so the page never touches a socket.
 import net from 'node:net';
 import dgram from 'node:dgram';
 import { performance } from 'node:perf_hooks';
@@ -14,9 +22,15 @@ import {
 export class Connection {
   constructor(emit) {
     this.emit = emit;
+    // Bumped by every connect() and close(). Socket callbacks capture the
+    // value they started with and ignore themselves once it changes, so a
+    // late packet or error from an old connection can never reach the page
+    // after the player has left or reconnected.
     this.generation = 0;
   }
 
+  // address: "host" or "host:port" typed by the player. It is checked before
+  // any socket is opened, because the page (and so the player) is not trusted.
   connect(address, name = '') {
     this.close();
     if (
@@ -65,6 +79,8 @@ export class Connection {
       port,
     }));
     tcp.setNoDelay(true);
+    // The whole handshake (TCP connect, WELCOME, UDP set-up) must finish in
+    // 6 s; otherwise the player gets a message instead of a frozen screen.
     this.deadline = setTimeout(
       () => fail('Connection timed out. Check the server and both ports.'),
       6000
@@ -89,6 +105,8 @@ export class Connection {
           if (message.type === 'join_error')
             return fail(`Server refused: ${message.reason}`);
           if (message.type === 'welcome' && !this.welcome) {
+            // Values from the network are checked before use: a broken or
+            // hostile server must not be able to crash the client.
             if (
               !Number.isInteger(message.udpPort) ||
               message.udpPort < 1 ||
@@ -110,6 +128,9 @@ export class Connection {
             );
             udp.bind(0, () => {
               if (!current()) return;
+              // UDP goes to the same host as TCP, on the port from WELCOME.
+              // A connected UDP socket also makes the OS drop datagrams from
+              // any other address.
               udp.connect(message.udpPort, tcp.remoteAddress, () => {
                 if (!current()) return;
                 clearTimeout(this.deadline);
@@ -119,10 +140,18 @@ export class Connection {
                   token: undefined,
                 });
                 this.sendInput(); // register udp reply address
+                // Inputs go out at a fixed 30 Hz (the server's tick rate),
+                // not once per rendered frame, so the upload rate does not
+                // depend on the player's monitor. A lost input is harmless:
+                // the next one carries the full current heading.
                 this.inputTimer = setInterval(
                   () => this.sendInput(),
                   1000 / 30
                 );
+                // Once a second: PING measures round-trip time and keeps the
+                // session alive (the server drops clients silent for 5 s).
+                // If snapshots stop for 5 s while TCP still works, UDP is
+                // being blocked, usually by a firewall, so say that.
                 this.heartbeat = setInterval(() => {
                   tcp.write(
                     frame({
@@ -147,11 +176,14 @@ export class Connection {
                 !Array.isArray(snapshot.leaderboard)
               )
                 return;
+              // Any well-formed snapshot proves UDP works, even a stale one,
+              // so the "no snapshots" timer is reset before the order check.
               this.lastSnapshot = performance.now();
               if (!this.snapshots.accept(snapshot.seq)) return;
               this.emit(snapshot);
             });
           } else if (message.type === 'pong') {
+            // PONG echoes our own timestamp, so RTT needs no clock sync.
             this.emit({
               type: 'latency',
               ms: Math.max(0, performance.now() - message.time),
@@ -167,6 +199,8 @@ export class Connection {
     );
   }
 
+  // Latest heading/boost from the page. Only stored here; sendInput() sends
+  // it on the next 30 Hz tick. Invalid values are ignored, not sent.
   setInput(input) {
     if (
       input &&
@@ -192,6 +226,8 @@ export class Connection {
     );
   }
 
+  // Leaves the game: LEAVE tells the server at once (instead of waiting for
+  // its 5 s timeout), then both sockets are closed. Safe to call twice.
   close() {
     this.generation++;
     clearTimeout(this.deadline);
