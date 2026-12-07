@@ -1,5 +1,9 @@
 # Team 17: A Slither.io-style Multiplayer Game
 
+**CS 4390 Final Project · Group 17 · December 2026**
+
+Bhuvi Thiriveedhi, Joseph Botros, Ronak Chavva, Soha Amjad, Yash Shah
+
 ## 1. Motivation
 
 Real-time multiplayer games are one of the hardest everyday workloads a
