@@ -5,7 +5,8 @@ A Slither.io-style multiplayer game. Clients send inputs; an authoritative serve
 ## Compile and Usage
 
 Requires Node.js 22 or later. The desktop client uses Electron; no frontend
-framework, bundler, or compile step is required.
+framework, bundler, or compile step is required. The first `npm run client`
+downloads the Electron runtime (about 260 MB), so it needs internet access once.
 
 ```bash
 npm install
@@ -17,10 +18,11 @@ npm run test:desktop  # automated ten-player desktop test and recording
 npm run package       # Windows application in dist/Slither-win32-x64
 ```
 
-To change ports (macOS or Linux):
+To change ports:
 
 ```bash
-TCP_PORT=5000 UDP_PORT=5001 npm start
+TCP_PORT=5000 UDP_PORT=5001 npm start               # macOS / Linux
+$env:TCP_PORT=5000; $env:UDP_PORT=5001; npm start   # Windows PowerShell
 ```
 
 Stop the server with Ctrl+C. For other machines to connect, allow both ports

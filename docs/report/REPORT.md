@@ -918,8 +918,9 @@ CSV file per sweep). The figures are in `docs/report/figures/`.
 
 ## 5. Compile and Usage
 
-The same steps are in the repository's `README.md`. JavaScript needs no
-compile step: installing the dependencies is the whole build. We checked
+A shorter version of this guide is in the repository's `README.md`.
+JavaScript needs no compile step: installing the dependencies is the whole
+build. We checked
 every step below on a fresh copy of the repository.
 
 ### Requirements
