@@ -76,8 +76,8 @@ app.whenReady().then(() => {
     });
   }
   const trusted = event => window && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame;
-  ipcMain.on('game:connect', (event, address) => {
-    if (trusted(event)) connection.connect(address);
+  ipcMain.on('game:connect', (event, address, name) => {
+    if (trusted(event)) connection.connect(address, name);
   });
   ipcMain.on('game:input', (event, input) => {
     if (trusted(event)) connection.setInput(input);

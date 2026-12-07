@@ -15,6 +15,16 @@ import { RateLimiter } from "./rateLimiter.js";
 import { filterState } from "./interest.js";
 
 const MAX_INPUT_BYTES = 512;
+const MAX_NAME_LENGTH = 16;
+
+// names are shown to everyone, so keep only printable ASCII (what the client font can draw)
+function cleanName(name) {
+    return String(name ?? "")
+        .replace(/[^\x20-\x7e]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, MAX_NAME_LENGTH);
+}
 
 export class GameServer {
 
@@ -121,7 +131,7 @@ export class GameServer {
             }
 
             if (!session) {
-                if (message.type === "join") session = this.join(socket, message.version);
+                if (message.type === "join") session = this.join(socket, message.version, message.name);
                 return;
             }
             session.lastSeen = Date.now();
@@ -146,7 +156,7 @@ export class GameServer {
     }
 
     // Returns the new session, or null after telling the client why it was refused.
-    join(socket, version) {
+    join(socket, version, name) {
 
         const refuse = reason => {
             socket.end(frame({ type: "join_error", reason }));
@@ -173,6 +183,7 @@ export class GameServer {
             socket,
             // secret token for UDP packets, so a random packet cannot control another player
             token: randomBytes(8).toString("hex"),
+            name: cleanName(name),
             address: null,
             lastSeen: Date.now(),
             limiter: new RateLimiter(this.options.inputRate, this.options.inputBurst),
@@ -254,6 +265,9 @@ export class GameServer {
         const deaths = [...this.pendingDeaths];
         this.pendingDeaths.clear();
         const byId = new Map(state.snakes.map(snake => [snake.id, snake]));
+        const nameOf = id => this.sessions.get(id)?.name ?? "";
+        const leaderboard = state.leaderboard.slice(0, 10)
+            .map(entry => ({ ...entry, name: nameOf(entry.id) }));
 
         for (const session of this.sessions.values()) {
             if (!session.address) continue;   // no UDP packet seen yet
@@ -262,14 +276,17 @@ export class GameServer {
             // While dead, this stays at the place of death.
             session.center = { x: self.x, y: self.y };
 
+            const visible = filterState(state, session.id, session.center, this.options.viewRadius);
+            visible.snakes = visible.snakes.map(snake => ({ ...snake, name: nameOf(snake.id) }));
+
             this.sendSnapshot(session, {
                 type: "snapshot",
                 seq: session.snapshotSeq++,   // receiver discards older snapshots
                 tick: state.tick,
                 ack: this.simulation.lastInputSequence.get(session.id) ?? -1,
                 alive: self.alive,
-                ...filterState(state, session.id, session.center, this.options.viewRadius),
-                leaderboard: state.leaderboard.slice(0, 10),
+                ...visible,
+                leaderboard,
                 deaths
             });
         }

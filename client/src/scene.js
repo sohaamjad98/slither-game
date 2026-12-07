@@ -237,13 +237,24 @@ export class Scene {
         info.time,
         a.segments.length
       );
+      if (a.id !== playerId && a.name) {
+        // other players' names float above their heads
+        const label = a.name.slice(0, 16);
+        this.text(
+          label,
+          sx(this.points[0].x) - (label.length * 6) / 2,
+          sy(this.points[0].y) - 18,
+          1,
+          0.85
+        );
+      }
     }
     this.text('LEADERBOARD', 354, 22, 1, 0.75);
     state.leaderboard.slice(0, 10).forEach((entry, i) => {
       const local = entry.id === playerId;
       const label = local
         ? info.nickname || 'YOU'
-        : entry.id.replace('player', 'SNAKE ');
+        : entry.name || entry.id.replace('player', 'SNAKE ');
       this.text(
         `${i + 1}. ${label.slice(0, 10)}`,
         336,

@@ -130,7 +130,7 @@ menu.addEventListener('submit', (event) => {
   storage.set('server', $('server').value.trim());
   storage.set('nickname', $('nickname').value.trim());
   message('Connecting...');
-  window.game.connect($('server').value.trim());
+  window.game.connect($('server').value.trim(), $('nickname').value.trim());
 });
 $('cancel').onclick = () => {
   stop();

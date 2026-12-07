@@ -3,7 +3,7 @@ const {
   ipcRenderer
 } = require('electron');
 contextBridge.exposeInMainWorld('game', {
-  connect: address => ipcRenderer.send('game:connect', address),
+  connect: (address, name) => ipcRenderer.send('game:connect', address, name),
   input: input => ipcRenderer.send('game:input', input),
   leave: () => ipcRenderer.send('game:leave'),
   fullscreen: () => ipcRenderer.send('game:fullscreen'),

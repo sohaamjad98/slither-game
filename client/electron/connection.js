@@ -17,7 +17,7 @@ export class Connection {
     this.generation = 0;
   }
 
-  connect(address) {
+  connect(address, name = '') {
     this.close();
     if (
       typeof address !== 'string' ||
@@ -73,6 +73,7 @@ export class Connection {
       tcp.write(
         frame({
           type: 'join',
+          name: typeof name === 'string' ? name : '',
         })
       )
     );

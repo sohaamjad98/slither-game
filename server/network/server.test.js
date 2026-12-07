@@ -61,7 +61,7 @@ async function startServer(t, options = {}) {
     return server;
 }
 
-async function connect(t, server) {
+async function connect(t, server, name) {
     const socket = net.connect(server.tcpPort, "127.0.0.1");
     const udp = dgram.createSocket("udp4");
     const messages = [];
@@ -80,7 +80,7 @@ async function connect(t, server) {
         udp.close();
     });
     await once(socket, "connect");
-    socket.write(frame({ type: "join" }));
+    socket.write(frame({ type: "join", name }));
     await until(() => messages.length > 0);
     const welcome = messages[0];
     const input = (seq, extra = {}) =>
@@ -219,6 +219,26 @@ test("snapshots carry consecutive sequence numbers and input loss is counted", a
     const seqs = client.snapshots.map((s) => s.seq);
     assert.deepEqual(seqs, seqs.map((_, i) => seqs[0] + i));
     assert.equal(server.stats.inputsLost, 2);
+});
+
+test("players see each other's names, cleaned up", async (t) => {
+    const server = await startServer(t, { viewRadius: 100000 });
+    const join = async (name) => {
+        const client = await connect(t, server, name);
+        client.input(1);
+        return client;
+    };
+    const ada = await join("Ada");
+    const messy = await join("  \u202e\x07Bo   b\u00e9 " + "x".repeat(40));
+    await until(() => ada.snapshots.some((s) => s.snakes.length === 2));
+    const latest = ada.snapshots.at(-1);
+    const nameOf = (id) => latest.snakes.find((s) => s.id === id).name;
+    assert.equal(nameOf(ada.welcome.playerId), "Ada");
+    assert.equal(nameOf(messy.welcome.playerId), "Bo b " + "x".repeat(11));
+    assert.deepEqual(
+        latest.leaderboard.map((e) => e.name).sort(),
+        ["Ada", "Bo b " + "x".repeat(11)]
+    );
 });
 
 test("rate limiter refills over time", () => {
