@@ -274,19 +274,350 @@ consecutive numbers, and lost inputs are counted.
 
 ### 3.3 Network protocols used
 
-TODO(Role 2): sockets, the TCP/UDP split from the server's side, handshake,
-heartbeats and timeouts, interest management, rate limiting. Source: header
-comments in `server/network/server.js`.
+The server (`server/network/server.js`) uses Node.js's built-in sockets:
+`net` for TCP and `dgram` for UDP. It listens on TCP port 4000 and UDP port
+4001 on every interface, and both ports can be changed with environment
+variables. §3.2 explains which messages use which channel. This section
+describes how the server handles each one.
+
+**TCP: one connection per player.** Each connection gets its own frame
+reader (§3.2), and Nagle's algorithm is switched off (`setNoDelay`).
+Nagle's algorithm holds small writes back to combine them into one packet,
+which would delay a 6-byte DEATH or a 10-byte PONG by up to tens of
+milliseconds. A connection is protected in three ways:
+
+- It must send JOIN within 5 s, or it is closed, so idle connections
+  cannot pile up.
+- Its messages are rate-limited to 20 per second, with bursts of up to 40.
+  A client that floods the TCP channel is disconnected.
+- A frame with a bad length, or a message that does not decode, closes the
+  connection, because the byte stream can no longer be split into messages.
+
+**Handshake.** On JOIN, the server checks the protocol version, then the
+player limit (32), then asks the simulation for a safe spawn point. Any of
+these can fail, with the answer JOIN_ERROR `bad_version`, `server_full` or
+`no_spawn_space`. On success it creates a session:
+
+- a player id (`player<n>`) that is never reused, so a delayed packet meant
+  for a player who has left cannot reach a new player
+- a random 8-byte token from the operating system's secure random number
+  generator
+- the cleaned-up nickname
+- a token-bucket rate limiter and a `SequenceWindow` for that player's inputs
+
+It then sends WELCOME. Two Maps index the sessions: one by player id, used
+for each tick's snapshots, and one by token, used to find a session from an
+incoming datagram in constant time.
+
+**UDP: one socket for all players.** Every datagram goes through the same
+checks, cheapest first, so junk costs as little as possible:
+
+1. Anything over 512 bytes is dropped before it is decoded. A real INPUT is
+   19 bytes.
+2. It must decode as an INPUT. Any other datagram is dropped.
+3. Its token must belong to a session. Otherwise it is dropped.
+4. The player's token bucket must have a token. The bucket allows 90
+   inputs a second with bursts of 30. A client sends 30 a second, so this
+   leaves room for packets that bunch up in the network.
+5. Its sequence number must be newer than every one accepted before. A gap
+   in the numbers is counted as loss (`stats.inputsLost`).
+6. The simulation checks the values themselves, such as rejecting a heading
+   that is not a finite number.
+
+Snapshots are sent to the address the player's inputs come from. That
+address is first set when an input reaches the end of these checks. Every
+accepted input then updates it, so the game keeps working if a router's
+NAT changes the player's port partway through. A packet with a forged
+source address cannot redirect another player's snapshots, because it
+would also need that player's secret token.
+
+**Detecting players who leave.** There are three ways a session can end:
+
+- **LEAVE:** the session is removed at once.
+- **The TCP connection closes:** this happens when a client crashes or is
+  killed, because the operating system closes the socket. The session is
+  removed at once; in the evaluation this took about 22 ms (§4.3).
+- **Silence:** any TCP message, and any input that carries the player's
+  token and passes the rate limit, counts as a sign of life. The client's
+  once-a-second PING keeps a quiet player alive. A
+  check runs every second and removes any session silent for 5 s. This
+  covers a client that hangs, or loses its network, without its socket
+  closing. In the evaluation it took 5.02 s.
+
+**Sending snapshots.** After each tick, the server decides whether to send a
+snapshot. It adds 20/30 to a counter on every tick and sends a snapshot
+whenever the counter reaches 1, so it sends exactly 20 snapshots for every
+30 ticks, on two ticks out of every three. For each player it then builds a
+separate snapshot, filtered by **interest management**:
+
+- A snake is included if *any* of its segments is within 600 units of the
+  player's head, so a long body crossing the screen is not missing.
+- A pellet is included if it is within the same 600-unit radius.
+
+The client's view reaches 500 units from the head at its farthest corner
+(§3.5), so everything on screen is always in the snapshot. Players' names
+and the top-10 leaderboard are added. The players who died since the last
+snapshot are listed in it, and each dying player is also sent DEATH over
+TCP at once.
+
+Filtering keeps each snapshot proportional to what one player can see,
+rather than to the size of the whole game. The evaluation measured
+152 kbit/s per player with one player and 428 kbit/s with 32. The largest
+snapshot was 6,457 bytes (§4.4).
+
+A snapshot that cannot be encoded, or that would exceed the 65,507-byte
+UDP limit, is logged and skipped for that player only. One bad snapshot
+never stops the tick loop for everyone.
+
+**Counters for evaluation.** The server keeps running totals that the
+evaluation tools read (§4.1):
+- snapshots and bytes sent, and the largest snapshot
+- inputs accepted, rejected, rate-limited and lost
+- timeouts
+
+They are only counted, never acted on.
+
+The networking tests (16) run real clients over loopback sockets. They check:
+- the handshake, and each refusal reason
+- that stale, duplicate and forged inputs are dropped
+- that floods are rate-limited
+- timeouts and cleanup
+- malformed and oversized data
+- that snapshots carry consecutive sequence numbers
 
 ### 3.4 Key data structures and algorithms
 
-TODO(Role 1): spatial grid, segment storage, tick loop.
-Source: `server/sim/README.md`.
+The simulation (`server/sim`) is the only place where game decisions are
+made. It never touches a socket. Inputs come in through `queueInput()`, and
+each tick's result goes out through a callback to the networking layer.
+This made it possible to unit-test and benchmark the game rules without a
+network (76 tests).
+
+**Tick loop.** `Simulation` runs `tick()` 30 times a second with
+`setInterval`. Every tick advances the world by the same fixed step of
+1/30 s, rather than by the time that actually passed since the last tick.
+This keeps movement and collisions deterministic and testable. If the
+timer fires late, the game slows down slightly, but snakes never jump.
+
+One tick does these steps in this order:
+
+1. Apply the newest input of each player.
+2. Count down respawn timers, and respawn snakes whose timer has run out.
+3. Move every living snake.
+4. Detect collisions and kill the snakes that crashed. Each dead snake drops
+   a pellet at each of its segments that lies inside the world.
+5. Let living snakes eat nearby pellets.
+6. Top the pellets back up to 200.
+7. Hand the new state to the networking layer.
+
+The order matters:
+- A respawned snake moves in the same tick it appears.
+- Collisions are checked on the new positions.
+- A snake that crashed in this tick cannot also eat.
+
+The evaluation measured 28.7 to 30.1 ticks per second, because
+`setInterval` runs slightly slow (§4.6). A whole tick, including building
+and sending every player's snapshot, took 0.85 ms (median) with ten
+players and 3.15 ms with 32, against a budget of 33.3 ms (§4.4).
+
+**Data structures.**
+
+- **Snakes and pellets are kept in Maps keyed by id** (`"player12"`,
+  `"pellet409"`). Joining, dying, leaving, and eating a pellet each find or
+  remove an entry in constant time. Ids stay stable, so clients can match
+  the same snake across snapshots.
+- **Inputs are stored in a Map with one slot per player**, not a queue.
+  Only the newest heading matters, so several inputs arriving within one
+  tick cost a single update, and a flood cannot make a queue grow. A second
+  Map keeps the sequence number of each player's last applied input. It
+  rejects stale inputs and is sent back to the client as the snapshot's
+  `ack`.
+- **A snake's body is an array of points, head first**, kept 10 units
+  apart. Index 0 is always the head, so collision, the network and drawing
+  all read the body in the same order. Growing appends a point at the
+  tail, and boosting removes one from the tail, so neither shifts the rest
+  of the array.
+- **Respawn timers are stored in a Map** from dead player to seconds left.
+  A dead snake stays in the snake Map with `alive = false`, so its player
+  keeps their id and session while waiting.
+
+**Movement.** Each tick, a snake turns toward the heading it was sent, by
+at most 2π radians per second, which is a full circle per second. The
+angle difference is wrapped into −π to π, so the snake always turns the
+short way round. The head then moves forward at 120 units/s, or 200 units/s
+when boosting.
+
+The body uses a **follow-the-leader** rule. Any segment farther than
+10 units from the segment ahead of it is pulled straight toward it until
+the gap is exactly 10. This keeps the body the same length without
+storing the whole path of the head. The cost is that the body cuts slightly
+inside sharp turns. In very tight circles, the tail can also stop moving,
+because the segments ahead never get far enough away to pull it. This is a
+known limitation.
+
+Eating a pellet adds a segment on top of the tail, which unfolds as the
+snake moves. Boosting removes one segment every 0.5 s, and a snake can
+never shrink below 5 segments.
+
+**Collision detection with a spatial grid.** A snake dies when one of these
+happens:
+- its head comes within 10 units of a segment of *another* snake (a snake
+  may cross its own body)
+- its head leaves the 2000 × 2000 world
+
+Two snakes that meet head to head both die, because each head is also
+segment 0 of the other snake's body.
+
+Comparing every head with every segment of every other snake would cost
+(number of snakes) × (total segments) distance checks per tick. That cost
+grows quickly, because snakes get longer as they eat. Instead, `Collision`
+puts every living snake's segments into a `SpatialGrid` of 50-unit cells
+once per tick. Each head then only checks the segments in the cells that
+overlap a 20 × 20 square around it, which is at most 4 cells.
+
+The grid is a Map from `"column,row"` to a list of segments, so only cells
+that contain something use memory, and the size of the world does not
+matter. The grid is rebuilt from scratch every tick. Every snake moves every
+tick, so updating it in place would touch as many entries as rebuilding it.
+
+All snakes are tested against the same positions before any of them is
+removed. The result therefore does not depend on the order in which snakes
+are stored. The simulation benchmark (`server/sim/benchmark.js`) measured an
+average tick of 0.04 ms for 10 snakes and 0.78 ms for 50. This is the
+simulation alone, without networking.
+
+**Pellets and respawning.**
+- Pellets are eaten by testing every living head against every pellet:
+  about 10 × 200 distance checks per tick with ten players. This is cheap
+  enough that pellets do not need a grid.
+- New snakes are placed by trying random points at least 100 units inside
+  the border, up to 100 times. A point is accepted if it is at least 30
+  units from every living snake.
+- After a death, the player waits 3 s. The respawn creates a new `Snake`
+  object, with score 0 and the starting length, so nothing carries over
+  from the previous life. If no safe point is found, the respawn is tried
+  again 1 s later.
+- A respawn timer that counts down by 1/30 from 3 ends at about 6 × 10⁻¹⁶,
+  not exactly 0, because of floating-point rounding. A small tolerance
+  stops this from delaying every respawn by one tick.
 
 ### 3.5 Client design
 
-TODO(Role 4): render loop, interpolation buffer, input.
-Source: `client/DESIGN.md`, trimmed to report length.
+The desktop client is an Electron application. It only sends a heading and
+a boost flag. It never decides collisions, eating, scores or respawns,
+which all come from the server's snapshots.
+
+**Processes.** Electron's main process (`client/electron/main.js`) owns
+the window and the network connection (`connection.js`), because only it
+has access to Node's sockets. The game page runs in a sandboxed window
+with no Node APIs, and it cannot navigate away or open new windows.
+
+The page reaches the main process only through five functions exposed by
+`preload.cjs`: connect, leave, input, fullscreen, and subscribe to events.
+The main process also checks that every message comes from its own
+window's top-level frame. So even if the page were made to run other code,
+it still could not open sockets or files.
+
+**Connection.** `Connection` uses the shared protocol library (§3.2):
+- It has 6 s to complete the whole handshake, or the player sees an error
+  instead of a frozen screen.
+- It checks every field of WELCOME before using it.
+- It opens a UDP socket *connected* to the server's address, so the
+  operating system drops datagrams from anywhere else.
+
+Inputs are sent at a fixed 30 Hz, from their own timer rather than once per
+rendered frame, so a faster monitor does not send more traffic. PING goes
+out once a second. If snapshots stop for 5 s while TCP still works, UDP is
+being blocked, usually by a firewall, and the player is told so.
+
+Every call to `connect()` or `close()` increases a "generation" number.
+Callbacks from older sockets check this number and do nothing if it has
+changed, so a late packet from a previous session never reaches the page
+after the player reconnects.
+
+**Render loop.** The page draws one frame on every `requestAnimationFrame`,
+and skips drawing while the window is hidden. The scene (`scene.js`) is
+drawn on a fixed 480 × 360 canvas for a pixel-art look, at a scale of
+0.6 screen pixels per world unit. The farthest visible corner is therefore
+500 units from the player's head, inside the server's 600-unit interest
+radius (§3.3), so nothing on screen is ever missing from a snapshot.
+
+`display.js` uploads that canvas to WebGL each frame and draws it across
+the window with one shader, which curves the picture like a CRT and adds
+scanlines. If WebGL is not available, or the GPU context is lost, the 2D
+canvas is shown directly instead.
+
+Drawing reuses its arrays from frame to frame. This avoids creating
+garbage, which would otherwise trigger collection pauses. Other players'
+colours come from a hash of their player id. Every client therefore gives
+the same player the same colour without any colour being sent over the
+network.
+
+**Interpolation buffer.** Snapshots arrive about 20 times a second at uneven
+times, and some are lost or reordered. `Timeline` (`timeline.js`) stores
+up to 12 of them, ordered by server tick. It draws the world 100 ms behind
+the newest snapshot, which is two snapshot intervals. At that point in time
+there is normally a snapshot on each side, so each head, body segment and
+heading is blended between the two. Angles are blended the short way round.
+
+If no newer snapshot has arrived in time, the buffer holds the last one
+instead of predicting ahead. A snake is therefore never drawn somewhere the
+server did not put it, such as through a wall. A snapshot is dropped if it
+is older than one already received, or older than the player's last
+death; DEATH comes over TCP and can arrive before the UDP snapshots from
+before the death. When the player respawns, the buffer is cleared, so the
+snake does not appear to slide across the map to its new spawn point.
+
+The evaluation measured the effect of this 100 ms delay. Ninety-five
+percent of the gaps between usable snapshots stayed under it up to ±25 ms
+of jitter. At ±50 ms of jitter, the picture would occasionally pause
+(§4.6).
+
+**Input.** The player's head is always in the centre of the screen, so the
+heading is the angle from the centre to the mouse pointer. The pointer is
+first mapped through the same curvature formula the shader uses. Without
+that, the snake would steer increasingly wrong toward the corners of the
+curved picture. Some details:
+- Within 5 pixels of the centre, the heading does not change, so the snake
+  does not jitter when the pointer is on the head.
+- A and D, or the left and right arrow keys, turn at 3.5 radians per
+  second.
+- Holding the left mouse button or Space boosts. Boost is released whenever
+  the window loses focus, is hidden, is paused, or the player dies,
+  because the matching key-up event could otherwise be missed.
+
+**No client-side prediction.** The client does not move its own snake ahead
+of the server. That would mean keeping a second copy of the movement rules
+in step with the server's. The cost is input delay: a turn appears on
+screen one round trip, plus up to about 40 ms of tick and snapshot waiting,
+plus the 100 ms buffer, after the player makes it. On a local network this
+is about 140 ms. The latency measurements in §4.4 show how it grows on
+slower networks.
+
+**Death food.** The protocol does not mark pellets dropped by a dying
+snake, so the client recognises them itself. It does this in `death-food.js`:
+
+1. When a player dies, the client remembers that snake's last known body,
+   stored in a small hash grid of 32-unit cells.
+2. For the next 6 ticks, any pellet that newly appears within 18 units of
+   that body is treated as death food and drawn larger.
+
+This changes only how the pellets look. It can miss a death that happened
+outside the player's view.
+
+**Testing.** The 10 client unit tests cover:
+- reordering, duplicates, loss, jitter and angle wrap in the timeline
+- growing and shrinking bodies
+- respawn resets
+- the pointer mapping
+- a real connection lifecycle
+
+The desktop test (`npm run test:desktop`) drives the real application
+against nine other players. It checks:
+- steering and boosting with the mouse and keyboard
+- death at the border, and respawn
+- resizing, fullscreen, the pause menu, and leaving and reconnecting
+- recovery from a lost WebGL context
 
 ## 4. Evaluations
 
