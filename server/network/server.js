@@ -31,13 +31,16 @@ export class GameServer {
     constructor(options = {}) {
 
         this.options = {
-            host: "0.0.0.0",
+            host: "0.0.0.0",        // every interface, so other machines can join
             tcpPort: 4000,
             udpPort: 4001,
-            maxPlayers: 32,
-            snapshotRate: 20,
-            viewRadius: 600,
-            timeoutMs: 5000,
+            maxPlayers: 32,         // the 33rd JOIN gets JOIN_ERROR server_full
+            snapshotRate: 20,       // per player per second; the client interpolates between them
+            viewRadius: 600,        // interest management: only things this close to a player's head are sent
+            timeoutMs: 5000,        // silence longer than this means the client is gone
+            // Inputs per second allowed per player (token bucket). A client
+            // sends 30/s; 90/s with a burst of 30 leaves room for packets that
+            // arrive bunched after network delay, but stops a flood.
             inputRate: 90,
             inputBurst: 30,
             ...options
@@ -51,7 +54,9 @@ export class GameServer {
         this.snapshotCredit = 0;
         this.pendingDeaths = new Set();
 
-        // TODO: ROLE 5
+        // Metrics hooks: running totals that the evaluation tools read
+        // (tools/eval). They are only counted here, never acted on, so
+        // measuring the server does not change how it behaves.
         this.stats = {
             snapshotsSent: 0,
             snapshotBytes: 0,

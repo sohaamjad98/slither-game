@@ -24,6 +24,12 @@ const JOIN_ERRORS = ["server_full", "no_spawn_space", "bad_version"];
 const ID_PREFIXES = ["", "player", "pellet"];   // code 0 = raw string follows
 const TOKEN_PATTERN = /^[0-9a-f]{16}$/;
 
+// Builds one message into a byte buffer. Every write checks that the value
+// fits its field (checkInteger/checkNumber), so a bad value fails loudly at
+// the sender instead of arriving as a silently wrapped number. The buffer
+// starts at 256 bytes, enough for nearly every message except a snapshot,
+// and doubles when needed, so a large snapshot costs a few copies, not one
+// per field.
 class Writer {
     constructor(version, type) {
         this.buffer = Buffer.allocUnsafe(256);
@@ -171,6 +177,9 @@ class Reader {
     }
 }
 
+// One function per message type. Each writes the fields in exactly the
+// order of the tables in PROTOCOL.md, so the spec and code can be compared
+// line by line; the matching decoder below reads them in the same order.
 const encoders = {
     join(w, m) { w.string(m.name); },
 
@@ -197,6 +206,9 @@ const encoders = {
         w.u8(m.boost ? 1 : 0);
     },
 
+    // Variable-length lists are each preceded by their count (u16, or u8 for
+    // the leaderboard, which is never longer than 10), so the reader knows
+    // how many entries follow without any separator bytes.
     snapshot(w, m) {
         w.u32(m.seq);
         w.u32(m.tick);
@@ -211,7 +223,7 @@ const encoders = {
             w.f32(snake.y);
             w.f32(snake.heading);
             w.f32(snake.score);
-            w.u8((snake.alive ? 1 : 0) | (snake.boosting ? 2 : 0));
+            w.u8((snake.alive ? 1 : 0) | (snake.boosting ? 2 : 0));   // two booleans in one byte
             w.u16(snake.segments.length);
             for (const segment of snake.segments) {
                 w.f32(segment.x);
@@ -244,6 +256,9 @@ const encoders = {
     leave(w) {}
 };
 
+// Keyed by the type byte. A decoder may throw on anything malformed (a
+// truncated field, an unknown code, a reserved flag bit set); decode() turns
+// every such throw into null.
 const decoders = {
     [MessageType.JOIN](r) {
         return { type: "join", version: PROTOCOL_VERSION, name: r.string() };
@@ -323,11 +338,15 @@ const decoders = {
     [MessageType.LEAVE]() { return { type: "leave" }; }
 };
 
+// A one-byte boolean. Values other than 0 and 1 are rejected rather than
+// treated as true, so reserved bits stay free for a later protocol version.
 function flag(byte) {
     if (byte > 1) throw new RangeError("reserved flag bits");
     return byte === 1;
 }
 
+// message object -> bytes (version and type header included). Throws for a
+// value the protocol cannot carry, which is a bug in the sender.
 export function encode(message) {
     const type = message && MessageType[String(message.type).toUpperCase()];
     if (!type) throw new TypeError(`unknown message type: ${message?.type}`);
