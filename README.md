@@ -61,6 +61,7 @@ npm run relay -- --latency 50 --jitter 10 --loss 0.05
 npm run bots -- --port 5000 --count 10  # bots through the relay
 npm run scenario -- --players 10 --loss 0.1 --duration 20   # one measured run
 npm run experiments   # all sweeps (about 7 min), then redraw the figures
+npm run figures:png   # PNG copies of the figures, for slides or PDF export
 ```
 
 To play over the bad network yourself, start the relay, then enter
