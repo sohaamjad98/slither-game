@@ -1,6 +1,11 @@
 
 // Represents an individual snake in the game.
 // Handles movement, turning, body segments, growth and boosting.
+//
+// Body storage: `segments` is an array of points, head first, kept 10 units
+// apart. Index 0 is always the head, so drawing, collision and the network
+// all read the body in the same order, and growing or shrinking only touches
+// the tail end of the array (push/pop, no shifting).
 
 export class Snake {
     constructor(id, x, y) {
@@ -23,7 +28,7 @@ export class Snake {
         this.boosting = false;
 
         this.segmentSpacing = 10;
-        this.turnRate = Math.PI * 2;
+        this.turnRate = Math.PI * 2;    // radians per second: a full circle takes 1 s
         this.segments = [];
 
         // Create the initial body behind the head.
@@ -40,7 +45,9 @@ export class Snake {
         this.targetHeading = heading;
     }
 
-    // Limits turning speed to prevent instant sharp turns.
+    // Limits turning speed to prevent instant sharp turns. The difference is
+    // wrapped into -PI..PI with atan2(sin, cos), so the snake always turns the
+    // short way round (from 350 to 10 degrees is +20, not -340).
     updateHeading(deltaTime) {
         let difference = this.targetHeading - this.heading;
 
@@ -76,7 +83,12 @@ export class Snake {
         };
 
         // ronak note: role 1 tail freezes below segment spacing use head path history
-        // Each body segment follows the previous segment.
+        // Each body segment follows the previous segment ("follow the
+        // leader"): a segment that is farther than segmentSpacing from the one
+        // ahead is pulled straight toward it until the gap is exactly the
+        // spacing. This keeps the body a fixed length without storing the
+        // head's whole path, at the cost of the body cutting slightly inside
+        // tight turns.
         for (let i = 1; i < this.segments.length; i++) {
             const previous = this.segments[i - 1];
             const current = this.segments[i];
@@ -95,7 +107,9 @@ export class Snake {
         }
     }
 
-    // Increases the snake's length and score after eating.
+    // Increases the snake's length and score after eating. New segments start
+    // on top of the tail and unfold as the snake moves, because the follow
+    // rule above only pulls a segment once it is a full spacing behind.
     grow(amount = 1) {
         for (let i = 0; i < amount; i++) {
             const tail = this.segments[this.segments.length - 1];
@@ -114,7 +128,11 @@ export class Snake {
         this.boosting = boosting;
     }
 
-    // Increases speed while consuming body length.
+    // Increases speed while consuming body length: one segment every
+    // boostInterval (0.5 s) of boosting, never below minLength. The timer
+    // keeps the remainder, so short taps of boost still add up to a cost.
+    // The 1e-9 absorbs floating-point error, as 15 steps of 1/30 s add up to
+    // slightly less than 0.5.
     updateBoost(deltaTime) {
         if (this.boosting &&
             this.segments.length > this.minLength) {

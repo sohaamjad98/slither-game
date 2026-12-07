@@ -1,6 +1,13 @@
 
 // Divides the game world into smaller cells.
 // Helps find nearby objects efficiently.
+//
+// Each point is stored in the cell that contains it. A query for "everything
+// within r of (x, y)" then only reads the cells covering that area instead
+// of every point in the world. With 50-unit cells and a 10-unit collision
+// radius, a query reads at most 4 cells. Cells are kept in a Map keyed by
+// "col,row", so only cells that actually contain something use memory and
+// the world size does not matter.
 
 export class SpatialGrid {
     constructor(cellSize = 50) {

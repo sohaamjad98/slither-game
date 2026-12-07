@@ -1,4 +1,11 @@
 
+// Simulation benchmark (Role 1): node server/sim/benchmark.js
+//
+// Runs the tick function as fast as possible with 10, 25 and 50 players
+// steering randomly, and reports how long ticks take compared with the
+// 33.3 ms budget of a 30 Hz loop. It measures the simulation alone, with no
+// networking, so it shows how much of the budget the game rules use.
+
 import { performance } from "node:perf_hooks";
 import { Simulation } from "./simulation.js";
 

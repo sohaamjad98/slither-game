@@ -1,4 +1,10 @@
 
+// The game world: every snake and pellet, and the rules between them (Role 1).
+//
+// Snakes and pellets are kept in Maps keyed by id, so a player can be found,
+// added or removed in constant time when they join, die or leave, and ids
+// stay stable for the network (clients match snakes across snapshots by id).
+
 import { Snake } from "./snake.js";
 import { Pellet } from "./pellet.js";
 import { Collision } from "./collision.js";
@@ -18,10 +24,14 @@ export class World {
 
         this.collision = new Collision();
 
-        this.respawnDelay = 3;
-        this.respawnTimers = new Map();
+        this.respawnDelay = 3;          // seconds a dead player waits
+        this.respawnTimers = new Map(); // dead player id -> seconds left
 
+        // A new snake must be at least this far from every living snake, so
+        // nobody spawns into a body and dies instantly.
         this.spawnClearance = 30;
+        // Random placement is retried this many times; with up to 32 snakes
+        // in a 2000 x 2000 world almost every first try succeeds.
         this.maxSpawnAttempts = 100;
     }
 
@@ -59,7 +69,9 @@ export class World {
         return true;
     }
 
-    // Searches for a safe spawn location.
+    // Searches for a safe spawn location by trying random spots 100 units
+    // inside the border. Random spots spread players out without needing a
+    // map of free space; returns null if every attempt was blocked.
     findSafeSpawn(id) {
         for (let attempt = 0;
              attempt < this.maxSpawnAttempts;
@@ -141,7 +153,10 @@ export class World {
     }
 
     // ronak note: role 1 add real pellet pull near snake heads client suction is just visual
-    // Checks whether snakes are close enough to eat pellets.
+    // Checks whether snakes are close enough to eat pellets. Every living
+    // head is compared with every pellet: about 10 x 200 distance checks per
+    // tick with ten players, cheap enough that a spatial grid is not needed
+    // here. Deleting from a Map while iterating it is safe in JavaScript.
     checkPelletConsumption() {
         for (const snake of this.snakes.values()) {
             if (!snake.alive) {
@@ -162,7 +177,9 @@ export class World {
         }
     }
 
-    // Marks a snake as dead and drops food pellets.
+    // Marks a snake as dead and drops food pellets. The snake object stays in
+    // the Map while dead (alive = false), so its player keeps their id and
+    // session; respawnSnake() later replaces it with a fresh snake.
     killSnake(id) {
         const snake = this.snakes.get(id);
 
@@ -202,7 +219,8 @@ export class World {
         return deaths;
     }
 
-    // Creates a new snake at a safe location.
+    // Creates a new snake at a safe location. A new object (score 0, initial
+    // length) replaces the dead one, so nothing from the old life carries over.
     respawnSnake(id) {
         const snake = this.snakes.get(id);
 
@@ -224,7 +242,9 @@ export class World {
         return newSnake;
     }
 
-    // Updates respawn timers for dead players.
+    // Updates respawn timers for dead players. The small epsilon absorbs
+    // floating-point error: subtracting 1/30 from 3 ninety times leaves about
+    // 6e-16, not 0, which would otherwise delay every respawn by one tick.
     updateRespawns(deltaTime) {
         for (const [id, time] of this.respawnTimers) {
             const remaining = time - deltaTime;
@@ -237,7 +257,8 @@ export class World {
         }
     }
 
-    // Returns living players ranked by score.
+    // Returns living players ranked by score, highest first. Dead players
+    // are left out because their score resets when they respawn.
     getLeaderboard() {
         return Array.from(this.snakes.values())
             .filter(snake => snake.alive)
@@ -248,7 +269,9 @@ export class World {
             .sort((a, b) => b.score - a.score);
     }
 
-    // Returns the current world state for networking.
+    // Returns the current world state for networking. It is a copy made of
+    // plain objects: the networking layer can filter and encode it without
+    // any risk of changing the simulation's own snakes and segments.
     getState() {
         return {
             width: this.width,
@@ -262,6 +285,8 @@ export class World {
                     heading: snake.heading,
                     score: snake.score,
                     alive: snake.alive,
+                    // Reported only when actually going faster: a snake at
+                    // minimum length cannot boost even if the flag is set.
                     boosting: snake.boosting &&
                         snake.speed === snake.boostSpeed,
                     segments: snake.segments.map(
