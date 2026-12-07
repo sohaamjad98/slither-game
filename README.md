@@ -48,6 +48,27 @@ The presentation-ready recording is `artifacts/gameplay-30s.webm`: 30 seconds of
 gameplay with ten connected players. `desktop-demo.webm` is the separate automated
 test recording, which includes menus and connection checks.
 
+## Testing and evaluation
+
+The tools in `tools/` are used only for testing; normal play does not need
+them. Results and figures are in [docs/report](docs/report) (§4 of the report).
+
+```bash
+npm run test:eval     # bot, relay and ten-player system tests (about 20 s)
+npm run bots -- --count 9               # nine headless players on 127.0.0.1:4000
+npm run relay -- --latency 50 --jitter 10 --loss 0.05
+                      # bad network on port 5000, forwarding to 127.0.0.1:4000
+npm run bots -- --port 5000 --count 10  # bots through the relay
+npm run scenario -- --players 10 --loss 0.1 --duration 20   # one measured run
+npm run experiments   # all sweeps (about 7 min), then redraw the figures
+```
+
+To play over the bad network yourself, start the relay, then enter
+`127.0.0.1:5000` in **Server connection**. The relay tells the client
+to use its UDP port, so nothing else needs to change. `--latency` and
+`--jitter` are one-way, in ms. `--loss` is a probability from 0 to 1 and
+applies in each direction.
+
 ## Network protocol
 
 The full specification is [common/protocol/PROTOCOL.md](common/protocol/PROTOCOL.md),
@@ -73,3 +94,6 @@ message, and every message starts with a version byte and a type byte.
 | `client/electron` | Native window, restricted bridge, TCP/UDP connection |
 | `client/src`      | Input, timeline, sprite drawing, CRT display         |
 | `client/assets`   | Original PNG sprites and bitmap font                 |
+| `tools/bots`      | Headless bot clients for testing                     |
+| `tools/netem`     | Latency, jitter and loss relay for testing           |
+| `tools/eval`      | System tests, metrics, experiments and figures       |

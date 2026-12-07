@@ -71,7 +71,7 @@ Design targets that follow from these goals:
 | Ten players at once                              | Done     | Ten live clients for 20 s: each received 392 snapshots (19.6/s), 8 deaths and respawns, all sessions cleaned up on leave |
 | Written protocol and shared library (G2)         | Done     | §3.2, `common/protocol/PROTOCOL.md`, 11 protocol unit tests              |
 | Bandwidth under 1 Mbit/s per player              | Done     | 231 kbit/s average per player with ten players (§3.2)                    |
-| Behaviour under impairment (G3)                  | TODO(Role 5) | §4                                                                   |
+| Behaviour under impairment (G3)                  | Done     | §4: up to 200 ms latency, 30 % loss, ±100 ms jitter and 32 players with no disconnects; loss measured within 1 point of the injected loss |
 
 Out of scope: matchmaking across several servers, accounts and persistence,
 encryption, and client-side prediction (see the client design, §3.5).
@@ -290,11 +290,228 @@ Source: `client/DESIGN.md`, trimmed to report length.
 
 ## 4. Evaluations
 
-TODO(Role 5): functionality, robustness and performance runs under latency,
-jitter and loss, with charts. Measurements the protocol already provides:
-the server's `stats` (`inputsLost`, `snapshotBytes`, `largestSnapshot`), the
-client's `connection.snapshots.missing` (snapshot loss), and round-trip time
-from PING/PONG.
+We tested the game at three levels:
+
+1. **Unit tests** that each role wrote for its own code: protocol, simulation,
+   networking and client (113 tests, `npm test`).
+2. **System tests** that run the whole game with ten real players over real
+   sockets and check what players see together, and what happens when
+   things fail (35 tests in all, `npm run test:eval`).
+3. **Performance experiments** that measure the game while we add latency,
+   jitter and packet loss between the clients and the server
+   (`npm run experiments`).
+
+All of the results below pass, and all of them can be reproduced with the
+commands in §4.6.
+
+### 4.1 Test tools
+
+We wrote three tools for the evaluation. None of them changes the server,
+client or protocol code.
+
+- **Headless bots** (`tools/bots`). A bot is a full client without a window.
+  It uses the same shared protocol library as the desktop client: it joins
+  over TCP, sends inputs at 30 Hz and pings once a second, like the client.
+  It steers toward the nearest pellet and away from the border, so it eats,
+  grows, collides, dies and respawns like a real player. Dozens of bots can
+  run in one process, which is how we reach ten players or more.
+- **Impairment relay** (`tools/netem`). It sits between the clients and the
+  server and delays, jitters or drops packets in each direction. We could
+  not use Linux `tc netem`, because it needs root and our machines run macOS
+  and Windows. The relay rewrites the UDP port inside WELCOME, so clients
+  send their UDP traffic to it without being changed. Each UDP datagram is
+  delayed by *latency ± uniform(jitter)* and dropped with probability *loss*.
+  TCP cannot lose data from the application's point of view, so a "lost" TCP
+  chunk is held for one extra retransmission timeout (200 ms, the Linux
+  minimum) and the stream stays in order. Its random generator is seeded, so
+  every run can be repeated.
+- **Metrics harness** (`tools/eval`). It collects the measures in Table 3.
+  To time the server's ticks, it wraps the methods of one running server
+  object from outside, so the server's source code is not changed.
+
+| Measure                | How it is measured                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| Round-trip time (RTT)  | PING/PONG timestamps, over TCP, 4 per second per bot in the experiments            |
+| Input-to-ack delay     | Time from sending INPUT *n* until a snapshot's `ack` is at least *n*               |
+| Snapshot rate and loss | Accepted snapshots per second; loss = gaps in the snapshot sequence numbers        |
+| Stale snapshots        | Snapshots that arrive after a newer one has already arrived (reordering)           |
+| Input loss             | The server's count of gaps in each client's input sequence numbers                 |
+| Bandwidth              | Bytes on both sockets of each bot, per second                                      |
+| Server tick time       | Wall time of each tick: simulation plus building and sending every snapshot        |
+
+*Table 3. Measures and how they are obtained.*
+
+**Setup.** One MacBook (Apple silicon, macOS, Node.js 26.13) on loopback.
+The server, relay and bots run in one process. Each experiment point uses
+10 bots, a 3 s warm-up, then 15 s of measurement, unless stated otherwise.
+The bots always connect through the relay, even when it adds nothing, so
+every point is measured the same way. The relay's own timers add about 3 ms
+to the baseline RTT.
+
+### 4.2 Functionality
+
+| #  | Test                                                                   | Result |
+| -- | ---------------------------------------------------------------------- | ------ |
+| F1 | Ten players join with unique ids; each sees the other nine by name, and the leaderboard has all ten | Pass |
+| F2 | A heading sent by a player is applied by the server, acknowledged in the snapshot, and moves the snake | Pass |
+| F3 | A player eats a pellet: its score rises, and another player sees the pellet disappear | Pass |
+| F4 | A snake runs into another snake's body and dies: the victim gets DEATH over TCP, the other nine see it in the snapshot's death list, the snake it hit survives, and pellets appear where it died | Pass |
+| F5 | The dead player respawns automatically, as a new snake away from where it crashed, 2.5 to 4.5 s later (the server's delay is 3 s) | Pass |
+| F6 | A player who leaves disappears from the others' snapshots and leaderboard within one snapshot | Pass |
+
+*Table 4. Functionality tests (`tools/eval/system.test.js`), ten players, real sockets.*
+
+The desktop client test (`npm run test:desktop`) also plays a real game
+window against nine socket peers. It checks steering, boosting, death,
+respawn, leaving and reconnecting through the user interface.
+
+### 4.3 Robustness
+
+| #  | What we did                                                        | What happened                                                                |
+| -- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| R1 | Killed a client's process with SIGKILL mid-game (no LEAVE sent)     | The OS closed its TCP socket. The server removed the player about 22 ms later, and the other nine kept receiving snapshots at more than 15/s. |
+| R2 | Froze a client so that it stopped sending but kept its sockets open | The server timed it out after 5.02 s (the timeout is 5 s) and closed its connection. The others were not affected. |
+| R3 | Ten players for 4 s with 50 ms latency, ±30 ms jitter and 20 % loss each way | No session was dropped (0 timeouts). Every player still received more than 11 snapshots/s, and a death was still reported over TCP. |
+| R4 | Stopped the server while five players were connected                | All five clients noticed the disconnect within 2 s.                          |
+| R5 | A crashed player joined again at once                               | It got a new player id, so old packets cannot control the new snake, and it played normally. |
+| —  | Malformed, oversized and forged packets, input floods, and a wrong protocol version | Covered by the networking tests: the packets are dropped or rate-limited, the client is told why it was refused, and the server keeps running. |
+
+*Table 5. Robustness tests.*
+
+### 4.4 Performance under a bad network
+
+**Baseline** (10 players, no impairment): 19.1 snapshots/s per player, no
+loss, RTT 3.1 ms (median), input-to-ack delay 38 ms, 223 kbit/s downstream
+and 4.7 kbit/s upstream per player, and a server tick time of 0.85 ms
+(median) against a budget of 33.3 ms.
+
+The 38 ms input-to-ack delay on a clean network is built into the design:
+an input waits for the next tick (up to 33 ms) and then for the next
+snapshot (one every 1.5 ticks).
+
+![Latency](figures/fig-latency.svg)
+
+*Figure 2. RTT and input-to-ack delay as one-way latency increases.*
+
+**Latency.** RTT follows twice the one-way latency almost exactly: 52 ms at
+25 ms, 202 ms at 100 ms and 402 ms at 200 ms. The input-to-ack delay is
+that RTT plus 17 to 39 ms of waiting for the next tick and snapshot; the
+exact amount depends on where in the tick cycle the input arrives.
+Latency did not reduce the snapshot rate (19.1 to 19.7/s) or the bandwidth.
+The server does the same work at any latency, so latency only delays what
+players see.
+
+![Loss](figures/fig-loss.svg)
+
+*Figure 3. Packet loss measured from sequence-number gaps, compared with the
+loss the relay injected.*
+
+**Loss.** The loss measured from sequence numbers matches the loss injected,
+in both directions. At 30 % injected loss we measured 29.6 % of snapshots
+and 29.8 % of inputs lost. This shows that the protocol's sequence numbers
+give a correct loss estimate. Because UDP traffic is never retransmitted,
+loss lowers the snapshot rate (13.9/s at 30 %) but does not add delay: the
+input-to-ack median stays at about 36 ms. A lost input does no harm,
+because the next one, 33 ms later, carries the full current heading.
+
+![TCP RTT under loss](figures/fig-loss-rtt.svg)
+
+*Figure 4. RTT, which travels over TCP, under loss.*
+
+TCP behaves differently. Its median RTT stays at about 3 ms up to 20 % loss,
+but the 95th percentile jumps by one retransmission timeout (about 200 ms)
+at 5 % loss and by two (about 400 ms) at 20 %. At 30 % loss, about half of
+all round trips (1 − 0.7²) hit at least one loss, so the median rises to
+153 ms as well. This is the reason for our design: steering and world state
+on TCP would stall for whole retransmission timeouts, as the pings do here.
+Only rare events that must not be lost, such as DEATH and LEAVE, use TCP.
+
+![Jitter](figures/fig-jitter.svg)
+
+*Figure 5. Share of snapshots discarded as stale under jitter, with 100 ms
+base latency.*
+
+**Jitter.** When the jitter is larger than about half the 50 ms gap between
+snapshots, datagrams start to arrive out of order. The receiver keeps only
+the newest snapshot, so a snapshot that arrives after a newer one is thrown
+away. This is the share in Figure 5: 2.8 % at ±25 ms, 13 % at ±50 ms and 34 %
+at ±100 ms. The server does the same with inputs (32 % dropped at ±100 ms).
+Discarding them is correct, because a newer snapshot already describes the
+world. But it means that heavy jitter works like loss: the 95th percentile
+gap between usable snapshots grows from 69 ms to 169 ms. Real networks
+usually reorder less than this, because their delay changes smoothly, while
+our relay draws an independent delay for every packet. So Figure 5 is a
+worst case.
+
+![Bandwidth](figures/fig-players-bandwidth.svg)
+
+*Figure 6. Downstream bandwidth per player as the number of players grows.*
+
+![Tick time](figures/fig-players-tick.svg)
+
+*Figure 7. Server tick time as the number of players grows.*
+
+**Scale.** We measured 1 to 32 players (32 is the server's maximum). Every
+player received 19.7 snapshots/s with no loss. Bandwidth per player grew
+from 152 kbit/s to 428 kbit/s, because more snakes were in each player's
+600-unit view. That is under half of our 1 Mbit/s target. The largest
+snapshot was 6,457 bytes, a tenth of the 65,507-byte UDP limit. The
+median tick time rose from 0.16 ms to 3.1 ms (5.5 ms at the 99th
+percentile). No tick in any run went over the 33.3 ms budget. The slowest
+tick at 32 players took 6.5 ms, so the server had about five times the
+capacity it needed. These times include the bots and relay running on the same CPU,
+so they are an upper bound.
+
+![Recovery: snapshot rate](figures/fig-phases-rate.svg)
+
+*Figure 8. Snapshot rate per player over 30 s: 10 s clean, 10 s with 100 ms
+latency, ±20 ms jitter and 10 % loss, then 10 s clean again.*
+
+![Recovery: RTT](figures/fig-phases-rtt.svg)
+
+*Figure 9. Mean RTT over the same 30 s.*
+
+**Recovery.** We kept ten players connected while the network went from
+clean to bad and back to clean. During the bad phase, players received
+16.8 to 18.8 snapshots/s and the mean RTT was 214 to 261 ms. Within two
+seconds of the network clearing, the RTT was back to 3 ms and the snapshot
+rate to 19 to 20/s. No player was disconnected. The game needs no
+reconnection or reset after a bad period.
+
+### 4.5 Findings and limitations
+
+- **Goal G3 is met.** We measured RTT, snapshot rate, packet loss,
+  bandwidth and server tick time with up to 200 ms latency, 30 % loss,
+  ±100 ms jitter and 32 players. The game kept running in every case, with
+  no false disconnects.
+- **The tick rate is 28.7 to 30.1 Hz, not exactly 30.** The simulation uses
+  `setInterval`, which runs slightly slow. Snapshots follow the ticks, so
+  players get 19.1 to 20.0 snapshots/s instead of a steady 20. The simulation's own
+  timing test already accepts 28 to 32 Hz. A loop that corrects for drift
+  would fix this.
+- **TCP head-of-line blocking is real.** With 5 % loss, one ping in twenty
+  took 200 ms longer. This supports our choice to send inputs and snapshots
+  over UDP.
+- **Heavy jitter becomes loss.** Because only the newest snapshot is used,
+  reordered packets are discarded. The client's interpolation buffer covers
+  short gaps, but at ±100 ms of jitter, a third of the snapshots are wasted.
+- **Limitations.** All runs used loopback on one machine, so they show the
+  effect of the conditions we injected, not of a real wide-area network.
+  The relay's jitter is independent for each packet, and its TCP loss is a
+  model of retransmission rather than real packet drops. Tick times include
+  the CPU load of the bots and relay.
+
+### 4.6 Reproducing the results
+
+```bash
+npm run test:eval      # bots, relay, harness and system tests (about 20 s)
+npm run experiments    # every sweep (about 7 min), then the figures
+npm run charts         # redraw the figures from the saved results
+npm run scenario -- --players 10 --latency 50 --jitter 10 --loss 0.05 --duration 20
+```
+
+The raw results are in `docs/report/evaluation/` (`results.json`, and one
+CSV file per sweep). The figures are in `docs/report/figures/`.
 
 ## 5. Compile and Usage
 
