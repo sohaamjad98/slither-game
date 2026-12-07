@@ -1,3 +1,14 @@
+// The game page (Role 4): menu, input, and the render loop.
+//
+// Runs in the sandboxed window. It never opens a socket: it talks to the main
+// process only through window.game (preload.cjs), sending connect/input/leave
+// and receiving network events. Each event updates the state below; the
+// render loop (requestAnimationFrame) samples the snapshot buffer, draws the
+// frame, and turns the mouse or keys into a heading.
+//
+// Input is handed to the main process 30 times a second (setInterval below),
+// and connection.js sends it to the server at 30 Hz, both independent of the
+// frame rate, so a fast monitor does not send more traffic.
 import { Timeline, presentedHead } from './timeline.js';
 import { Display, pointerPosition, WIDTH, HEIGHT } from './display.js';
 import { Scene, loadAssets, SKINS, COLORS } from './scene.js';
@@ -7,6 +18,8 @@ const screen = $('screen'),
   menu = $('menu'),
   pause = $('pause'),
   status = $('status');
+// localStorage can throw (disabled storage, full quota); settings are a
+// convenience, so failures fall back to defaults instead of breaking the page.
 const storage = {
   get(key, fallback) {
     try {
@@ -25,6 +38,7 @@ let skin = Number(storage.get('skin', '0'));
 if (!Number.isInteger(skin) || skin < 0 || skin >= 6) skin = 0;
 $('nickname').value = storage.get('nickname', '');
 $('server').value = storage.get('server', '127.0.0.1:4000');
+// Connection and game state, updated by network events and read each frame.
 let fallback = false,
   connected = false,
   connecting = false,
@@ -48,12 +62,14 @@ const input = {
   };
 const keys = new Set();
 let mouseBoost = false;
+// Frame timing, reported by clientDiagnostics() for the automated tests.
 let frames = 0,
   frameTotal = 0,
   worstFrame = 0,
   lastRender = 0,
   drawTotal = 0;
 const recentFrames = [];
+// What scene.draw() needs besides the snapshot; one object reused each frame.
 const view = {
   width: 2000,
   height: 2000,
@@ -64,6 +80,7 @@ const view = {
   time: 0,
   trouble: false,
 };
+// Cached screen position, for mapping the pointer; recomputed after a resize.
 let screenRect = null;
 const invalidateRect = () => {
   screenRect = null;
@@ -83,6 +100,8 @@ function updateSkin() {
 }
 updateSkin();
 
+// Forget held keys and buttons. Used whenever the page may miss the
+// matching key-up (blur, pause, menus, death), so boost never sticks on.
 function clearInput() {
   keys.clear();
   mouseBoost = false;
@@ -157,6 +176,7 @@ $('resume').onclick = () => {
   pause.hidden = true;
   clearInput();
 };
+// Network events from the main process (see connection.js).
 window.game?.subscribe((event) => {
   if (event.type === 'welcome') {
     info = event;
@@ -175,6 +195,7 @@ window.game?.subscribe((event) => {
     $('play').disabled = false;
     $('cancel').hidden = true;
   } else if (event.type === 'snapshot' && timeline) {
+    // push() rejects stale snapshots; only accepted ones update the state.
     if (timeline.push(event, performance.now())) {
       scene.deathFood.observe(event);
       lastSnapshot = performance.now();
@@ -244,12 +265,14 @@ window.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 window.addEventListener('keyup', (event) => keys.delete(event.code));
+// Send the current input 30 times a second while playing.
 setInterval(() => {
   input.boost =
     connected && !dead && pause.hidden && (mouseBoost || keys.has('Space'));
   if (connected) window.game?.input(input);
 }, 1000 / 30);
 
+// One frame. Skipped while the window is hidden, to save power.
 function render(now) {
   if (document.hidden) {
     lastRender = 0;
@@ -258,6 +281,7 @@ function render(now) {
   }
   const start = performance.now(),
     elapsed = lastRender ? now - lastRender : 0;
+  // Frame time for keyboard turning, capped so a stall does not spin the snake.
   const dt = Math.min(elapsed / 1000, 0.05);
   lastRender = now;
   if (elapsed > 0) {
@@ -273,6 +297,7 @@ function render(now) {
       $('connection-settings').open || Boolean(status.textContent)
     );
   else {
+    // Keep drawing the last good sample if the buffer is momentarily empty.
     sample = timeline.sample(now);
     if (sample) lastSample = sample;
     const visible = sample ?? lastSample;
@@ -284,6 +309,10 @@ function render(now) {
       view.time = now;
       view.trouble = now - lastSnapshot > 1000;
       scene.draw(visible, info.playerId, head, view);
+      // Steering: the player's head is always at the screen centre, so the
+      // heading is the angle from the centre to the pointer (mapped through
+      // the CRT curvature). Keys turn at 3.5 rad/s instead. A 5-pixel dead
+      // zone stops the snake jittering when the pointer is on the head.
       if (head && !dead && pause.hidden) {
         const keyboard =
           (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) -
@@ -311,6 +340,8 @@ function render(now) {
   requestAnimationFrame(render);
 }
 requestAnimationFrame(render);
+// Read-only snapshot of the client's state for the automated desktop test
+// (client/test/desktop.js); not used by the game itself.
 window.clientDiagnostics = () => ({
   connected,
   dead,

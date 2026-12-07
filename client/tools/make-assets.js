@@ -1,9 +1,17 @@
+// Generates the client's original art (Role 4): npm run assets
+//
+// Every sprite sheet and the bitmap font are drawn here in code, pixel by
+// pixel, so the game ships only original assets and they can be changed by
+// editing numbers. PNG files are written directly (header, zlib-compressed
+// rows, CRC per chunk) with Node's built-in zlib, so no image library is
+// needed. The font is also exported as an OTF file for the menu's HTML text.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import opentype from 'opentype.js';
 const root = fileURLToPath(new URL('../assets/', import.meta.url));
 mkdirSync(root, { recursive: true });
+// CRC-32, which every PNG chunk must end with.
 function crc(bytes) {
   let n = -1;
   for (const b of bytes) { n ^= b; for (let i = 0; i < 8; i++) n = (n >>> 1) ^ (0xedb88320 & -(n & 1)); }
@@ -15,6 +23,8 @@ function chunk(type, data) {
   size.writeUInt32BE(data.length); sum.writeUInt32BE(crc(body));
   return Buffer.concat([size, body, sum]);
 }
+// Writes an RGBA PNG; pixel(x, y) returns [r, g, b, a?]. Each row starts
+// with a 0 byte, PNG's "no filter" marker.
 function png(name, w, h, pixel) {
   const rows = Buffer.alloc((w * 4 + 1) * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -27,6 +37,7 @@ function png(name, w, h, pixel) {
   chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]));
 }
 const clear = [0, 0, 0, 0];
+// The six skin colours, in the same order as COLORS in scene.js.
 const palette = [[151, 220, 91], [167, 127, 247], [255, 184, 82], [86, 204, 231], [244, 116, 156], [232, 222, 143]];
 png('snakes.png', 16 * 6, 16, (x, y) => {
   const c = palette[Math.floor(x / 16)], px = x % 16;

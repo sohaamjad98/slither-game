@@ -1,3 +1,11 @@
+// Draws the game onto the 480 x 360 pixel-art canvas (Role 4): the world
+// around the player, snakes, pellets, names, leaderboard, score, minimap,
+// and the animated menu background. display.js then puts it on screen.
+//
+// The camera follows the player's interpolated head; world units are
+// scaled by 0.6 to screen pixels. Objects outside the view are skipped.
+// Arrays used every frame (points, heads) are reused rather than recreated,
+// so drawing does not create garbage that would cause collection pauses.
 import { WIDTH as W, HEIGHT as H } from './display.js';
 import { lerpAngle } from './timeline.js';
 import { DeathFood } from './death-food.js';
@@ -10,11 +18,16 @@ export const COLORS = [
   '#e8de8f',
 ];
 export const SKINS = ['GREEN', 'VIOLET', 'AMBER', 'CYAN', 'ROSE', 'CREAM'];
+// Picks a colour for another player from their id with a simple string hash.
+// Every client computes the same colour for the same id, so other players
+// look the same on every screen without colours being sent over the network.
+// (Your own chosen skin is not sent, so only you see it.)
 export function colorIndex(id) {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
   return (hash >>> 0) % 6;
 }
+// Loads every sprite sheet before the game starts, so nothing pops in.
 export async function loadAssets() {
   const assets = {};
   await Promise.all(
@@ -42,6 +55,9 @@ export class Scene {
     this.points = [];
     this.heads = [];
   }
+  // Draws text with the bitmap font: one 6 x 8 glyph per printable ASCII
+  // character, laid out left to right in font.png. The server only allows
+  // printable ASCII in names for this reason.
   text(value, x, y, scale = 1, alpha = 1) {
     const c = this.ctx;
     const text = String(value).toUpperCase();
@@ -63,6 +79,9 @@ export class Scene {
     }
     c.globalAlpha = 1;
   }
+  // Hex-tile floor that scrolls with the camera. The tile pattern repeats
+  // every 48 x 28 pixels, so offsetting by the camera position modulo that
+  // size gives endless scrolling from one small image.
   background(x, y) {
     const c = this.ctx;
     c.fillStyle = '#161b26';
@@ -76,6 +95,8 @@ export class Scene {
     c.fillRect(-48, -28, W + 96, H + 56);
     c.restore();
   }
+  // Draws one 16 x 16 cell of a sprite sheet (cells are side by side, one
+  // per colour), centred on (x, y) and rounded to whole pixels.
   sprite(name, color, x, y, size) {
     this.ctx.drawImage(
       this.assets[name],
@@ -98,17 +119,22 @@ export class Scene {
     time = 0,
     count = segments.length
   ) {
+    // world: positions are world units and go through the camera; otherwise
+    // they are already screen pixels (the menu snake).
     if (!count) return;
     const c = this.ctx,
       size = world ? 13 : 17;
     const px = (x) => (world ? (x - this.camera.x) * this.scale + W / 2 : x);
     const py = (y) => (world ? (y - this.camera.y) * this.scale + H / 2 : y);
+    // Tail first, so each segment overlaps the one behind it and the head
+    // is drawn on top. Every 3 segments the colour alternates, for stripes.
     for (let i = count - 1; i >= 0; i--) {
       const x = px(segments[i].x),
         y = py(segments[i].y);
       if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
       this.sprite('snakes', i % 6 < 3 ? skin : (skin + 1) % 6, x, y, size);
       if (boost) {
+        // A bright band travels from head to tail while boosting.
         const phase = (((i - time * 0.025) % 12) + 12) % 12;
         const pulse = Math.max(0, 1 - Math.min(phase, 12 - phase) / 2.5);
         c.globalAlpha = 0.12 + pulse * 0.7;
@@ -128,6 +154,7 @@ export class Scene {
     c.drawImage(this.assets.eyes, -size / 2, -size / 2, size, size);
     c.restore();
   }
+  // Animated menu background: a snake in the chosen skin and drifting pellets.
   menu(time, skin, expanded = false) {
     const distance = time * 0.045;
     this.background(distance / this.scale, 0);
@@ -152,6 +179,8 @@ export class Scene {
     );
     this.snake(segments, heading, skin, false, false);
   }
+  // Draws one game frame from an interpolated sample (see timeline.js).
+  // info: world size, skin, nickname, score, death and connection flags.
   draw(sample, playerId, head, info) {
     const c = this.ctx;
     if (head) {
@@ -165,6 +194,7 @@ export class Scene {
       top = sy(0),
       right = sx(info.width),
       bottom = sy(info.height);
+    // Shade everything outside the world, so the border is visible.
     c.fillStyle = '#402735';
     if (left > 0) c.fillRect(0, 0, left, H);
     if (top > 0) c.fillRect(0, 0, W, top);
@@ -178,6 +208,7 @@ export class Scene {
     const maxX = this.camera.x + (W / 2 + 18) / this.scale;
     const minY = this.camera.y - (H / 2 + 18) / this.scale;
     const maxY = this.camera.y + (H / 2 + 18) / this.scale;
+    // Interpolated head of every snake, used below to pull nearby pellets.
     const headCount = sample.a.state.snakes.length;
     sample.a.state.snakes.forEach((a, i) => {
       const b = sample.b.byId.get(a.id) ?? a,
@@ -204,6 +235,8 @@ export class Scene {
         }
       }
       // ronak note: real pellet suction needs role 1 server movement and eating rules
+      // Visual only: a pellet within 32 units of a head is drawn pulled
+      // toward it. The server alone decides when a pellet is eaten.
       if (target) {
         const pull = 0.7 * (1 - Math.sqrt(nearest) / 32) ** 2;
         x += (target.x - x) * pull;
@@ -221,6 +254,8 @@ export class Scene {
     for (const a of sample.a.state.snakes) {
       const b = sample.b.byId.get(a.id) ?? a,
         t = sample.t;
+      // Blend each segment between the two snapshots. The snake may have
+      // grown or shrunk between them, so missing segments in `b` use its last.
       for (let i = 0; i < a.segments.length; i++) {
         const p = a.segments[i],
           q = b.segments[Math.min(i, b.segments.length - 1)] ?? p;
@@ -275,6 +310,7 @@ export class Scene {
     this.text(`SEGMENTS ${self?.segments.length ?? 0}`, 25, 322, 1, 0.6);
     const rank = state.leaderboard.findIndex((e) => e.id === playerId);
     if (rank >= 0) this.text(`RANK ${rank + 1}`, 25, 334, 1, 0.6);
+    // Minimap: the whole world as a 50 x 50 square with the player's dot.
     c.fillStyle = '#0d131dbb';
     c.fillRect(402, 286, 52, 52);
     c.strokeStyle = '#4e596a';
@@ -289,6 +325,7 @@ export class Scene {
         3
       );
     }
+    // No snapshot for over a second: say so instead of looking frozen.
     if (info.trouble) this.text('WAITING FOR SERVER...', 168, 24, 1, 0.9);
     if (!state.alive || info.dead) {
       c.fillStyle = '#101722dd';

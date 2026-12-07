@@ -1,8 +1,23 @@
+// Puts the game picture on screen through a WebGL "CRT" effect (Role 4).
+//
+// The game is drawn by scene.js at a fixed 480 x 360 on an ordinary 2D
+// canvas, for a pixel-art look that is the same at every window size. Each
+// frame that canvas is uploaded as a texture and drawn across the window by
+// the shader below, which curves the picture like an old monitor and adds
+// scanlines. Nearest-neighbour sampling keeps the pixels sharp when scaled.
+//
+// If WebGL is not available or the GPU context is lost, onFailure(true)
+// tells the page to show the 2D canvas directly instead.
+
 export const WIDTH = 480;
 export const HEIGHT = 360;
-export const CURVE = 0.09;
+export const CURVE = 0.09;  // strength of the screen curvature, shared by the shader and the pointer mapping
 
 // match pointer mapping to the shader
+// Maps a position on the curved screen back to the flat game picture, with
+// the same formula the shader uses to curve it. Without this the mouse would
+// aim at the wrong place, increasingly so toward the screen's corners.
+// u, v: 0..1 across the window.
 export function sourceUV(u, v, crt) {
   const x = u * 2 - 1,
     y = v * 2 - 1;
@@ -12,6 +27,8 @@ export function sourceUV(u, v, crt) {
     v: (y * factor + 1) / 2,
   };
 }
+// Mouse position in game pixels (0..WIDTH, 0..HEIGHT), or null when the
+// pointer is outside the picture or on the curved-away border.
 export function pointerPosition(x, y, rect, crt) {
   if (x < rect.left || y < rect.top || x > rect.right || y > rect.bottom)
     return null;
@@ -27,8 +44,14 @@ export function pointerPosition(x, y, rect, crt) {
   };
 }
 
+// Two triangles covering the whole window; uv runs 0..1 across it.
 const vertex = `attribute vec2 position; varying vec2 uv;
 void main(){uv=position*.5+.5; gl_Position=vec4(position,0.,1.);}`;
+// Per screen pixel, in order: bend the lookup position outward (curvature);
+// paint the area outside the bent picture and its rounded corners dark; add a
+// faint glow from horizontal neighbours; reduce each colour channel to 32
+// levels; then darken by horizontal scanlines (one per game row), a vertical
+// mask and a vignette. With crt = 0 the picture is drawn flat and unchanged.
 const fragment = `precision mediump float;
 uniform sampler2D image; uniform float crt;
 varying vec2 uv;
@@ -52,6 +75,8 @@ void main(){
 }`;
 
 export class Display {
+  // canvas: the visible WebGL canvas; source: the 480 x 360 2D canvas the
+  // scene is drawn on; onFailure(failed): switch to and from the 2D fallback.
   constructor(canvas, source, onFailure) {
     this.canvas = canvas;
     this.source = source;
@@ -60,6 +85,8 @@ export class Display {
     new ResizeObserver(() => {
       this.resizeNeeded = true;
     }).observe(canvas);
+    // The GPU can drop the context (driver reset, sleep). preventDefault()
+    // asks the browser to restore it later; until then the 2D fallback shows.
     canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       this.gl = null;
@@ -138,9 +165,12 @@ export class Display {
       this.onFailure(true);
     }
   }
+  // Draws the current scene canvas to the screen.
   present(crt) {
     const gl = this.gl;
     if (!gl) return;
+    // Render at the screen's real pixel density for sharp edges, but at most
+    // 2x: higher-density screens would cost GPU time with no visible gain.
     const density = Math.min(devicePixelRatio, 2);
     if (this.resizeNeeded || density !== this.density) {
       const width = Math.round(this.canvas.clientWidth * density);
