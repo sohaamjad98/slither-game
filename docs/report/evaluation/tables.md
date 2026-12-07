@@ -7,7 +7,7 @@
 | 150 | 19.7 | 302.3 | 304.7 | 339.1 | 271 |
 | 200 | 19.6 | 402.3 | 405.9 | 440.9 | 241 |
 
-*Table 6. Latency sweep: ten players, one-way latency added in each direction. No packets were lost.*
+*Table 7. Latency sweep: ten players, one-way latency added in each direction. No packets were lost.*
 
 | Loss % | Snapshots/s | Snapshot loss % | Input loss % | RTT p50 (ms) | RTT p95 (ms) | Input→ack p50 (ms) | Down (kbit/s) |
 | --: | --: | --: | --: | --: | --: | --: | --: |
@@ -18,7 +18,7 @@
 | 20.0 | 15.8 | 19.6 | 19.9 | 3.5 | 400.8 | 35.5 | 213 |
 | 30.0 | 13.9 | 29.6 | 29.8 | 152.6 | 401.9 | 35.7 | 195 |
 
-*Table 7. Loss sweep: ten players, UDP loss in each direction (a lost TCP chunk waits 200 ms).*
+*Table 8. Loss sweep: ten players, UDP loss in each direction (a lost TCP chunk waits 200 ms).*
 
 | Jitter (± ms) | Stale % | Gap p95 (ms) | Snapshots/s | Input loss % | RTT p50 (ms) | RTT p95 (ms) | Input→ack p50 (ms) |
 | --: | --: | --: | --: | --: | --: | --: | --: |
@@ -28,7 +28,7 @@
 | 50 | 13.3 | 117 | 17.4 | 20.0 | 200.5 | 267.3 | 199.1 |
 | 100 | 34.0 | 169 | 13.2 | 31.8 | 204.6 | 338.1 | 143.6 |
 
-*Table 8. Jitter sweep: ten players, 100 ms one-way latency plus jitter. Stale = arrived after a newer snapshot and was discarded; input loss counts reordered inputs the server discarded.*
+*Table 9. Jitter sweep: ten players, 100 ms one-way latency plus jitter. Stale = arrived after a newer snapshot and was discarded; input loss counts reordered inputs the server discarded.*
 
 | Players | Snapshots/s | Down (kbit/s) | Mean snapshot (B) | Largest snapshot (B) | Ticks/s | Tick p50 (ms) | Tick p99 (ms) | Tick max (ms) |
 | --: | --: | --: | --: | --: | --: | --: | --: | --: |
@@ -38,4 +38,4 @@
 | 20 | 19.7 | 342 | 2,167 | 4,452 | 29.6 | 1.96 | 2.72 | 3.04 |
 | 32 | 19.7 | 428 | 2,723 | 6,457 | 29.6 | 3.15 | 5.48 | 6.54 |
 
-*Table 9. Scale sweep: clean network, 1 to 32 players (the server's maximum). Upstream was 4.9 kbit/s per player at every size.*
+*Table 10. Scale sweep: clean network, 1 to 32 players (the server's maximum). Upstream was 4.9 kbit/s per player at every size.*

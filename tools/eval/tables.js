@@ -4,7 +4,7 @@
 //
 // Why generated: the report quotes dozens of measurements, and copying them
 // by hand invites mistakes. The tables in report §4.5 are pasted from the
-// file this writes (docs/report/evaluation/tables.md), so after re-running
+// file this writes (docs/report/evaluation/tables.md, Tables 7-10), so after re-running
 // the experiments the report can be updated without retyping a number.
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -35,7 +35,7 @@ const NETWORK = [
     ["Down (kbit/s)", r => integer(r.downKbps)]
 ];
 
-export function tables(results, firstNumber = 6) {
+export function tables(results, firstNumber = 7) {
     let n = firstNumber;
     const out = [];
     const add = (rows, columns, caption) => {
