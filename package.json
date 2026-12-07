@@ -12,8 +12,8 @@
     "bots": "node tools/bots/run.js",
     "relay": "node tools/netem/run.js",
     "scenario": "node tools/eval/scenario.js",
-    "experiments": "node tools/eval/experiments.js && node tools/eval/charts.js",
-    "charts": "node tools/eval/charts.js",
+    "experiments": "node tools/eval/experiments.js && npm run -s charts",
+    "charts": "node tools/eval/charts.js && node tools/eval/tables.js",
     "test:eval": "node --test tools/bots/*.test.js tools/netem/*.test.js tools/eval/*.test.js",
     "package": "electron-packager . Slither --platform=win32 --arch=x64 --out=dist --overwrite --ignore=\"^/(work|dist|artifacts|client/test)(/|$)\""
   },
