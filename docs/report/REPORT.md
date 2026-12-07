@@ -918,7 +918,135 @@ CSV file per sweep). The figures are in `docs/report/figures/`.
 
 ## 5. Compile and Usage
 
-TODO(Role 2): adapt from the root `README.md`.
+The same steps are in the repository's `README.md`. JavaScript needs no
+compile step: installing the dependencies is the whole build. We checked
+every step below on a fresh copy of the repository.
+
+### Requirements
+
+- **Node.js 22 or later.** npm is included with Node.js. We developed on
+  Node.js 26.
+- **macOS, Windows or Linux.**
+- **An internet connection** for the first install and the first launch of
+  the client. The first time the client starts, it downloads the Electron
+  runtime, about 260 MB unpacked.
+- **TCP port 4000 and UDP port 4001** free on the server machine, and
+  allowed through its firewall if players connect from other machines.
+
+### 1. Install
+
+From the project folder (unzipped, or `git clone`d):
+
+```bash
+npm install
+```
+
+### 2. Start the server
+
+```bash
+npm start
+```
+
+The server prints `Server listening: TCP 4000, UDP 4001`. Leave it running,
+and stop it with Ctrl+C.
+
+To use other ports:
+
+```bash
+TCP_PORT=5000 UDP_PORT=5001 npm start               # macOS / Linux
+$env:TCP_PORT=5000; $env:UDP_PORT=5001; npm start   # Windows PowerShell
+```
+
+If a port is already taken (usually by a server that is already running),
+the server says so and exits.
+
+### 3. Start the client and play
+
+In a second terminal:
+
+```bash
+npm run client
+```
+
+The first launch prints `Downloading Electron binary...` and takes a
+little longer. In the window:
+
+1. Type a nickname (optional), and press **Change skin** to pick a colour.
+2. To join a server on another machine, open **Server connection** and
+   enter its IPv4 address or hostname, optionally followed by `:port`
+   (for example `192.168.1.20` or `192.168.1.20:5000`). The default is
+   `127.0.0.1:4000`, the server on this machine. The client learns the UDP
+   port from the server, so only the TCP port is ever entered.
+3. Press **Play**.
+
+| Action        | Control                                       |
+| ------------- | --------------------------------------------- |
+| Steer         | Move the mouse; the snake heads toward it     |
+| Steer (keys)  | A / D, or the left and right arrow keys       |
+| Boost         | Hold the left mouse button or Space (costs length) |
+| Pause menu    | Escape (with Resume and Leave game)           |
+| Fullscreen    | F11                                           |
+
+*Table 11. Client controls.*
+
+Eat pellets to grow. Touching another snake's body, or leaving the world
+across its border, kills your snake. You respawn automatically after 3 s. The leaderboard, your
+score and a minimap are on screen. The client remembers the server
+address, nickname, skin and window size.
+
+### 4. Add more players
+
+Several copies of the client can connect at once, from this machine or
+others. To fill the game without more people, start headless bots, which
+are real clients without a window:
+
+```bash
+npm run bots -- --count 9     # nine bots join the server on 127.0.0.1:4000
+```
+
+Add `--port P` for a server on another port, or `--host H` for another
+machine. Stop the bots with Ctrl+C; each one prints what it measured.
+
+### 5. Run the tests
+
+```bash
+npm test             # 113 unit and integration tests, about 6 s
+npm run test:eval    # 37 system tests with ten players, about 20 s
+npm run test:desktop # opens the real client window and drives it automatically
+```
+
+`npm test` and `npm run test:eval` start their own servers on free ports,
+so they do not conflict with a server that is already running.
+`test:desktop` saves screenshots and a recording to `artifacts/`.
+
+### 6. Play over a bad network (optional)
+
+The impairment relay from §4.1 sits between the clients and a running
+server and adds delay, jitter and loss:
+
+```bash
+npm run relay -- --latency 100 --jitter 20 --loss 0.05
+```
+
+Then connect the client to `127.0.0.1:5000` (in **Server connection**), or
+the bots with `npm run bots -- --port 5000`. To repeat all of the
+measurements in §4, run `npm run experiments`, which takes about 7 minutes.
+
+### Troubleshooting
+
+| Message in the client                               | What it means and what to do |
+| --------------------------------------------------- | ---------------------------- |
+| `Cannot connect: ECONNREFUSED`                      | No server at that address and port. Start it with `npm start`, or check the address. |
+| `Connection timed out. Check the server and both ports.` | The server did not answer within 6 s. Check the address, and that the firewall allows TCP 4000. |
+| `No game snapshots. Check UDP access.`              | TCP works but UDP does not. Allow UDP 4001 through the server's firewall. |
+| `Server refused: server_full`                       | The server already has 32 players. |
+| `Use a hostname or IPv4 address, optionally :port.` | The server address is not in the form `host` or `host:port`. |
+
+*Table 12. Connection errors and fixes.*
+
+The project can also be packaged as a standalone Windows application with
+`npm run package`, which writes it to `dist/Slither-win32-x64`. Only the
+client is packaged. The server still runs with `npm start`.
 
 ---
 
