@@ -3,9 +3,9 @@
 //   node tools/eval/tables.js     # reads docs/report/evaluation/results.json
 //
 // Why generated: the report quotes dozens of measurements, and copying them
-// by hand invites mistakes. The tables in report §4.5 are pasted from the
-// file this writes (docs/report/evaluation/tables.md, Tables 7-10), so after re-running
-// the experiments the report can be updated without retyping a number.
+// by hand invites mistakes. This writes every sweep as Markdown tables
+// (docs/report/evaluation/tables.md), so the full results can be read or
+// quoted without retyping a number.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
