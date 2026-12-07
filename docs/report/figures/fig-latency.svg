@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 416" width="680" height="416" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Delay seen by players grows with network latency">
+<title>Delay seen by players grows with network latency</title>
+<rect width="680" height="416" fill="#ffffff"/>
+<text x="24" y="28" font-size="16" font-weight="700" fill="#191919">Delay seen by players grows with network latency</text>
+<text x="24" y="48" font-size="12" fill="#666666">Median ping round trip and median time until the server acknowledges an input</text>
+<circle cx="29" cy="70" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="39" y="74" font-size="12" fill="#191919">RTT p50</text>
+<rect x="96.7" y="65.5" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="111.19999999999999" y="74" font-size="12" fill="#191919">Input→ack p50</text>
+<line x1="208" y1="70" x2="226" y2="70" stroke="#8c8c8c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="232" y="74" font-size="12" fill="#666666">2 × latency</text>
+<line x1="64" y1="344" x2="530" y2="344" stroke="#bdbdbd" stroke-width="1"/>
+<text x="56" y="348" font-size="11" text-anchor="end" fill="#666666">0</text>
+<line x1="64" y1="293.6" x2="530" y2="293.6" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="297.6" font-size="11" text-anchor="end" fill="#666666">100</text>
+<line x1="64" y1="243.2" x2="530" y2="243.2" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="247.2" font-size="11" text-anchor="end" fill="#666666">200</text>
+<line x1="64" y1="192.8" x2="530" y2="192.8" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="196.8" font-size="11" text-anchor="end" fill="#666666">300</text>
+<line x1="64" y1="142.4" x2="530" y2="142.4" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="146.4" font-size="11" text-anchor="end" fill="#666666">400</text>
+<line x1="64" y1="92" x2="530" y2="92" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="96" font-size="11" text-anchor="end" fill="#666666">500</text>
+<line x1="64" y1="344" x2="64" y2="348" stroke="#bdbdbd"/>
+<text x="64" y="362" font-size="11" text-anchor="middle" fill="#666666">0</text>
+<line x1="180.5" y1="344" x2="180.5" y2="348" stroke="#bdbdbd"/>
+<text x="180.5" y="362" font-size="11" text-anchor="middle" fill="#666666">50</text>
+<line x1="297" y1="344" x2="297" y2="348" stroke="#bdbdbd"/>
+<text x="297" y="362" font-size="11" text-anchor="middle" fill="#666666">100</text>
+<line x1="413.5" y1="344" x2="413.5" y2="348" stroke="#bdbdbd"/>
+<text x="413.5" y="362" font-size="11" text-anchor="middle" fill="#666666">150</text>
+<line x1="530" y1="344" x2="530" y2="348" stroke="#bdbdbd"/>
+<text x="530" y="362" font-size="11" text-anchor="middle" fill="#666666">200</text>
+<text x="297" y="382" font-size="12" text-anchor="middle" fill="#666666">Added one-way latency (ms, each direction)</text>
+<text transform="translate(16 218) rotate(-90)" font-size="12" text-anchor="middle" fill="#666666">Milliseconds</text>
+<path d="M64 344L122.3 318.8L180.5 293.6L297 243.2L413.5 192.8L530 142.4" fill="none" stroke="#8c8c8c" stroke-width="1.5" stroke-dasharray="4 3"/>
+<path d="M64 342.1L122.3 317.7L180.5 292.5L297 242.1L413.5 191.6L530 141.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64" cy="342.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="122.3" cy="317.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="180.5" cy="292.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="297" cy="242.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="413.5" cy="191.6" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="530" cy="141.2" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<path d="M64 324.8L122.3 308.9L180.5 282.6L297 222.4L413.5 173.1L530 121.8" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="59.5" y="320.3" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="117.8" y="304.4" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="176" y="278.1" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="292.5" y="217.9" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="409" y="168.6" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="525.5" y="117.3" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="544" cy="141.2" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="553" y="145.2" font-size="11" fill="#191919">RTT p50 402</text>
+<rect x="539.5" y="117.3" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="553" y="125.8" font-size="11" fill="#191919">Input→ack p50 441</text>
+<text x="668" y="406" font-size="10" text-anchor="end" fill="#666666">10 bots on loopback via the relay, 15 s per point</text>
+</svg>

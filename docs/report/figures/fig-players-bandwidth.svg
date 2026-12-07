@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 416" width="680" height="416" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Bandwidth per player stays far below the 1 Mbit/s target">
+<title>Bandwidth per player stays far below the 1 Mbit/s target</title>
+<rect width="680" height="416" fill="#ffffff"/>
+<text x="24" y="28" font-size="16" font-weight="700" fill="#191919">Bandwidth per player stays far below the 1 Mbit/s target</text>
+<text x="24" y="48" font-size="12" fill="#666666">Downstream per player; grows as more snakes come into each player's view</text>
+<line x1="64" y1="344" x2="530" y2="344" stroke="#bdbdbd" stroke-width="1"/>
+<text x="56" y="348" font-size="11" text-anchor="end" fill="#666666">0</text>
+<line x1="64" y1="293.6" x2="530" y2="293.6" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="297.6" font-size="11" text-anchor="end" fill="#666666">100</text>
+<line x1="64" y1="243.2" x2="530" y2="243.2" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="247.2" font-size="11" text-anchor="end" fill="#666666">200</text>
+<line x1="64" y1="192.8" x2="530" y2="192.8" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="196.8" font-size="11" text-anchor="end" fill="#666666">300</text>
+<line x1="64" y1="142.4" x2="530" y2="142.4" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="146.4" font-size="11" text-anchor="end" fill="#666666">400</text>
+<line x1="64" y1="92" x2="530" y2="92" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="96" font-size="11" text-anchor="end" fill="#666666">500</text>
+<line x1="64" y1="344" x2="64" y2="348" stroke="#bdbdbd"/>
+<text x="64" y="362" font-size="11" text-anchor="middle" fill="#666666">1</text>
+<line x1="124.1" y1="344" x2="124.1" y2="348" stroke="#bdbdbd"/>
+<text x="124.1" y="362" font-size="11" text-anchor="middle" fill="#666666">5</text>
+<line x1="199.3" y1="344" x2="199.3" y2="348" stroke="#bdbdbd"/>
+<text x="199.3" y="362" font-size="11" text-anchor="middle" fill="#666666">10</text>
+<line x1="349.6" y1="344" x2="349.6" y2="348" stroke="#bdbdbd"/>
+<text x="349.6" y="362" font-size="11" text-anchor="middle" fill="#666666">20</text>
+<line x1="530" y1="344" x2="530" y2="348" stroke="#bdbdbd"/>
+<text x="530" y="362" font-size="11" text-anchor="middle" fill="#666666">32</text>
+<text x="297" y="382" font-size="12" text-anchor="middle" fill="#666666">Players connected</text>
+<text transform="translate(16 218) rotate(-90)" font-size="12" text-anchor="middle" fill="#666666">kbit/s per player</text>
+<path d="M64 267.3L124.1 260L199.3 226.4L349.6 171.7L530 128.5" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64" cy="267.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="124.1" cy="260" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="199.3" cy="226.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="349.6" cy="171.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="530" cy="128.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="544" cy="128.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="553" y="132.5" font-size="11" fill="#191919">Downstream 428</text>
+<text x="668" y="406" font-size="10" text-anchor="end" fill="#666666">loopback, clean network</text>
+</svg>

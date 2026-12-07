@@ -80,6 +80,7 @@ export async function runScenario(options = {}) {
                 ...instrument.summary(),
                 sessions: server.sessions.size,
                 snapshotBytesPerSecond: serverStats.snapshotBytes / o.duration,
+                snapshotsSent: serverStats.snapshotsSent,
                 largestSnapshot: server.stats.largestSnapshot,
                 inputsAccepted: serverStats.inputsAccepted,
                 inputsLost: serverStats.inputsLost,

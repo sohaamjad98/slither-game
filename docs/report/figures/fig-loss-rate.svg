@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 416" width="680" height="416" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Snapshots keep arriving as loss rises">
+<title>Snapshots keep arriving as loss rises</title>
+<rect width="680" height="416" fill="#ffffff"/>
+<text x="24" y="28" font-size="16" font-weight="700" fill="#191919">Snapshots keep arriving as loss rises</text>
+<text x="24" y="48" font-size="12" fill="#666666">Snapshots received per second per player; the server sends about 19.4/s</text>
+<line x1="64" y1="344" x2="530" y2="344" stroke="#bdbdbd" stroke-width="1"/>
+<text x="56" y="348" font-size="11" text-anchor="end" fill="#666666">0</text>
+<line x1="64" y1="293.6" x2="530" y2="293.6" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="297.6" font-size="11" text-anchor="end" fill="#666666">5</text>
+<line x1="64" y1="243.2" x2="530" y2="243.2" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="247.2" font-size="11" text-anchor="end" fill="#666666">10</text>
+<line x1="64" y1="192.8" x2="530" y2="192.8" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="196.8" font-size="11" text-anchor="end" fill="#666666">15</text>
+<line x1="64" y1="142.4" x2="530" y2="142.4" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="146.4" font-size="11" text-anchor="end" fill="#666666">20</text>
+<line x1="64" y1="92" x2="530" y2="92" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="96" font-size="11" text-anchor="end" fill="#666666">25</text>
+<line x1="64" y1="344" x2="64" y2="348" stroke="#bdbdbd"/>
+<text x="64" y="362" font-size="11" text-anchor="middle" fill="#666666">0%</text>
+<line x1="219.3" y1="344" x2="219.3" y2="348" stroke="#bdbdbd"/>
+<text x="219.3" y="362" font-size="11" text-anchor="middle" fill="#666666">10%</text>
+<line x1="374.7" y1="344" x2="374.7" y2="348" stroke="#bdbdbd"/>
+<text x="374.7" y="362" font-size="11" text-anchor="middle" fill="#666666">20%</text>
+<line x1="530" y1="344" x2="530" y2="348" stroke="#bdbdbd"/>
+<text x="530" y="362" font-size="11" text-anchor="middle" fill="#666666">30%</text>
+<text x="297" y="382" font-size="12" text-anchor="middle" fill="#666666">Injected UDP loss, each direction</text>
+<text transform="translate(16 218) rotate(-90)" font-size="12" text-anchor="middle" fill="#666666">Snapshots per second</text>
+<path d="M64 151.2L79.5 153L141.7 157.3L219.3 167.3L374.7 184.3L530 204.1" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64" cy="151.2" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="79.5" cy="153" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="141.7" cy="157.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="219.3" cy="167.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="374.7" cy="184.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="530" cy="204.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="544" cy="204.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="553" y="208.1" font-size="11" fill="#191919">Received 14</text>
+<text x="668" y="406" font-size="10" text-anchor="end" fill="#666666">10 bots on loopback via the relay, 15 s per point</text>
+</svg>

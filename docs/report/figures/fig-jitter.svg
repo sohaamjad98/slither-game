@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 416" width="680" height="416" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Jitter reorders snapshots; the stale ones are discarded">
+<title>Jitter reorders snapshots; the stale ones are discarded</title>
+<rect width="680" height="416" fill="#ffffff"/>
+<text x="24" y="28" font-size="16" font-weight="700" fill="#191919">Jitter reorders snapshots; the stale ones are discarded</text>
+<text x="24" y="48" font-size="12" fill="#666666">Share of snapshots arriving after a newer one (100 ms base latency)</text>
+<line x1="64" y1="344" x2="530" y2="344" stroke="#bdbdbd" stroke-width="1"/>
+<text x="56" y="348" font-size="11" text-anchor="end" fill="#666666">0%</text>
+<line x1="64" y1="281" x2="530" y2="281" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="285" font-size="11" text-anchor="end" fill="#666666">10%</text>
+<line x1="64" y1="218" x2="530" y2="218" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="222" font-size="11" text-anchor="end" fill="#666666">20%</text>
+<line x1="64" y1="155" x2="530" y2="155" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="159" font-size="11" text-anchor="end" fill="#666666">30%</text>
+<line x1="64" y1="92" x2="530" y2="92" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="96" font-size="11" text-anchor="end" fill="#666666">40%</text>
+<line x1="64" y1="344" x2="64" y2="348" stroke="#bdbdbd"/>
+<text x="64" y="362" font-size="11" text-anchor="middle" fill="#666666">0</text>
+<line x1="157.2" y1="344" x2="157.2" y2="348" stroke="#bdbdbd"/>
+<text x="157.2" y="362" font-size="11" text-anchor="middle" fill="#666666">20</text>
+<line x1="250.4" y1="344" x2="250.4" y2="348" stroke="#bdbdbd"/>
+<text x="250.4" y="362" font-size="11" text-anchor="middle" fill="#666666">40</text>
+<line x1="343.6" y1="344" x2="343.6" y2="348" stroke="#bdbdbd"/>
+<text x="343.6" y="362" font-size="11" text-anchor="middle" fill="#666666">60</text>
+<line x1="436.8" y1="344" x2="436.8" y2="348" stroke="#bdbdbd"/>
+<text x="436.8" y="362" font-size="11" text-anchor="middle" fill="#666666">80</text>
+<line x1="530" y1="344" x2="530" y2="348" stroke="#bdbdbd"/>
+<text x="530" y="362" font-size="11" text-anchor="middle" fill="#666666">100</text>
+<text x="297" y="382" font-size="12" text-anchor="middle" fill="#666666">Jitter (± ms on each packet's delay)</text>
+<text transform="translate(16 218) rotate(-90)" font-size="12" text-anchor="middle" fill="#666666">Snapshots discarded as stale</text>
+<path d="M64 344L110.6 344L180.5 326.4L297 260L530 130" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64" cy="344" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="110.6" cy="344" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="180.5" cy="326.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="297" cy="260" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="530" cy="130" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="544" cy="130" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="553" y="134" font-size="11" fill="#191919">Stale 34%</text>
+<text x="668" y="406" font-size="10" text-anchor="end" fill="#666666">10 bots on loopback via the relay, 15 s per point</text>
+</svg>
