@@ -184,12 +184,14 @@ cannot eat in that tick.
 - **Inputs** are stored in a Map with one slot per player, not a queue.
   Only the newest heading matters, so a flood of inputs cannot grow a
   backlog.
-- **A snake's body** is an array of points, head first, kept 10 units apart.
+- **A snake's body** is an array of points, head first, with a maximum spacing of 10 units between adjacent segments.
   Growing adds a point at the tail and boosting removes one, so neither
   shifts the rest of the array.
 - Each point follows the one ahead of it: once it is more than 10 units
   away, it is pulled toward it ("follow the leader"). This keeps the body a
   fixed length without storing the head's whole path.
+
+**Snake movement and boosting.** The server calculates movement using the snake's current heading, speed, and fixed time step. Turning is limited to 2π radians per second to prevent instant sharp turns. The snake always turns toward its target heading using the shortest angular direction. Boosting increases movement speed but removes one body segment every 0.5 seconds. A minimum body length prevents the snake from shrinking indefinitely. The boost timer also carries over between short boosts so players cannot avoid the length cost by repeatedly tapping the boost button.
 
 **Collision detection with a spatial grid.** A snake dies if its head comes
 within 10 units of another snake's body, or if it leaves the 2000 × 2000
@@ -198,6 +200,12 @@ world. Comparing every head with every body point would cost
 Instead, all body points are placed once per tick into a grid of 50-unit
 cells, stored as a Map from cell to points. Each head then checks only the
 points in the cells around it, at most 4.
+
+All collisions are collected in a Set before any snakes are marked as dead. This prevents the order of player updates from affecting collision results. Self-collisions are ignored, while head-to-head collisions eliminate both snakes. The spatial grid is rebuilt every tick because the positions of the snakes continuously change.
+
+**Safe spawning and respawning.** When a player joins, the server searches for a random spawn location within the world boundaries. Every segment of the new snake must be more than 30 units away from existing living snakes. The server attempts up to 100 locations to prevent an endless search. After death, a player waits 3 seconds before respawning with the same player ID, initial body length, and a score of zero. If no safe location is available, the server retries after one second.
+
+**Pellet consumption and scoring.** A snake consumes a pellet when its head is within 15 units of it. The pellet is removed from the world, and the snake's length and score increase based on the pellet's value. When a snake dies, its body segments within the world boundaries are converted into food pellets. The server maintains a minimum of 200 pellets and generates a leaderboard by sorting living players by score in descending order.
 
 **Interest management.** Each player's snapshot holds only the snakes with
 any body point within 600 units of that player's head, and the pellets
@@ -346,6 +354,30 @@ PING/PONG, rather than measuring them:
   network.
 
 The raw data is in `docs/report/evaluation/`.
+
+### 4.4 Server simulation evaluation
+
+The server simulation was tested independently from the networking and client components. All 76 simulation tests passed, covering movement, turning, boosting, pellet consumption, collision detection, spatial grid operations, safe spawning, respawning, scoring, and input validation.
+
+A timing test measured 147 ticks over approximately 5 seconds, resulting in an actual tick rate of 29.39 Hz against the target of 30 Hz.
+
+The simulation was also benchmarked using four player configurations, with 3,000 ticks measured per configuration.
+
+| Players configured | Average tick (ms) | Slowest tick (ms) | Ticks over budget |
+|---:|---:|---:|---:|
+| 10 | 0.0388 | 0.6170 | 0 |
+| 25 | 0.1832 | 0.9060 | 0 |
+| 50 | 0.7382 | 8.8228 | 0 |
+| 100 | 3.3566 | 9.0097 | 0 |
+
+At 30 Hz, each tick has a processing budget of 33.33 ms. None of the 12,000 measured ticks exceeded this budget. These results show that the simulation handled the tested workloads efficiently.
+
+The benchmark measures only the simulation and does not include network communication or client rendering. Therefore, these results do not establish that the complete multiplayer application supports 100 simultaneous connected players.
+
+The tests and benchmark can be reproduced using:
+
+    node --test server/sim/*.test.js
+    node server/sim/benchmark.js
 
 ## 5. Compile and Usage
 
